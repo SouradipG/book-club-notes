@@ -1,5 +1,9 @@
 # Book Club Notes
 
+[![CI](https://github.com/SouradipG/book-club-notes/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SouradipG/book-club-notes/actions/workflows/ci.yml)
+
+**Live:** https://book-club-notes.vercel.app. Everything works there with no setup, including the AI summary.
+
 A small full-stack app for keeping notes on five seeded books, each with an intro video whose playback position is saved on the server.
 
 **Stack:** Node 24 · Express · MongoDB · React · TypeScript (strict)
@@ -15,7 +19,33 @@ A small full-stack app for keeping notes on five seeded books, each with an intr
 | `web/`     | React app (Vite, React Router, TanStack Query)                    |
 | `ai-logs/` | Unedited AI session exports and a note on an AI mistake           |
 
-## Setup
+## Run
+
+### Run with Docker (recommended)
+
+You only need Docker (Docker Desktop on Windows or macOS). No Node, no `.env` file and no other setup.
+
+```powershell
+git clone https://github.com/SouradipG/book-club-notes.git
+cd book-club-notes
+docker compose up
+```
+
+Open http://localhost:3000 once the log says `App and API on http://localhost:3000`. The first run builds the image and downloads MongoDB, which takes a few minutes. Later runs start in seconds.
+
+- **AI summary (optional):** create a `.env` file next to `docker-compose.yml` with the line `GEMINI_API_KEY=your-key`, using a free key from [Google AI Studio](https://aistudio.google.com/apikey), then run `docker compose up` again. Without it, everything else works and the summary card says AI isn't set up. `.env` is gitignored, and the key is passed in when the container starts; it's never stored in the image.
+- **Stop:** press Ctrl+C, or run `docker compose down` from another terminal. The app shuts down cleanly within a few seconds.
+- **Reset the data:** run `docker compose down --volumes`. This deletes the MongoDB volume, so your notes and video positions are gone, and the books are seeded again on the next start.
+- **Another port:** if 3000 is taken, use `$env:APP_PORT=8080; docker compose up` in PowerShell, or `APP_PORT=8080 docker compose up` in bash.
+
+What runs:
+
+- **`app`:** one image that builds in two stages. The final stage holds only the bundled server (with its production dependencies), the built web app and the intro video, and runs as the unprivileged `node` user, with a healthcheck on `/api/health`.
+- **`mongo`:** `mongo:8`, with a named volume for its data and its own healthcheck. The app waits until it's healthy. MongoDB isn't published to your machine; only the app's port is.
+
+CI builds and starts this exact stack on every push and runs an HTTP smoke test against it. See `.github/workflows/ci.yml` and `scripts/smoke-test.mjs`.
+
+### Run from source (for development)
 
 Requirements: Node 24+ and npm 11+.
 
@@ -24,12 +54,10 @@ npm install
 Copy-Item .env.example .env   # then edit values as needed
 ```
 
-## Run
-
-The API needs a MongoDB instance. Locally, the quickest option is Docker (a `docker compose` setup comes in a later phase):
+The API needs a MongoDB instance. Locally, the quickest option is Docker:
 
 ```powershell
-docker run -d --name bcn-mongo -p 27017:27017 mongo:8.0
+docker run -d --name bcn-mongo -p 27017:27017 mongo:8
 npm run dev -w server          # terminal 1: API on http://localhost:3000, restarts on changes
 npm run dev -w web             # terminal 2: app on http://localhost:5173
 ```
@@ -181,6 +209,16 @@ npm test            # all test suites (Vitest)
 npm run lint
 npm run format:check
 ```
+
+**CI** (`.github/workflows/ci.yml`) runs on every push and pull request to `main`, with two jobs:
+
+- **checks:** installs from the lockfile, then runs typecheck, lint, format check and all tests on Linux.
+- **docker:**
+  - Builds and starts the compose stack with no `.env` and waits until it's healthy.
+  - Runs `scripts/smoke-test.mjs` over plain HTTP. It checks health, the 5 books and the category filter, creating and reading a note, the JSON errors for an empty note and an unknown book, a 206 Range response for the video, a book page's HTML and security headers, and the summary's `AI_NOT_CONFIGURED`.
+  - Checks that the image runs as non-root and holds no sources, tests, `node_modules` or `.env`, and reports the image size in the job summary.
+  - Checks that the app stops in under 8 s, then restarts the stack without deleting its volume and checks the note is still there.
+  - Prints the container logs if anything fails, and always cleans up.
 
 Frontend tests render the whole app (React Testing Library) against a fake of the API at the network boundary (MSW). They cover:
 

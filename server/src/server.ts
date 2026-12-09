@@ -55,11 +55,21 @@ try {
     );
   });
 
+  // Ctrl+C, `docker compose down` and other stop signals: stop taking new
+  // connections, close idle keep-alive ones, finish what's in flight, then
+  // exit. A long request (an AI summary stream) can't hold the stop up for
+  // more than SHUTDOWN_GRACE_MS: Docker's own limit is 10 s.
+  const SHUTDOWN_GRACE_MS = 5_000;
   const shutdown = (signal: string) => {
     logger.info({ signal }, "shutting down");
+    setTimeout(() => {
+      logger.warn("requests still open after the grace period; exiting");
+      process.exit(0);
+    }, SHUTDOWN_GRACE_MS).unref();
     server.close(() => {
       void client.close().finally(() => process.exit(0));
     });
+    server.closeIdleConnections();
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);

@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, lint, format, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Where the in-memory MongoDB for the API tests is downloaded (cached below).
+      MONGOMS_DOWNLOAD_DIR: /home/runner/.cache/mongodb-binaries
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # The in-memory MongoDB binary the API tests use (about 100 MB on Linux).
+      - name: Cache the test MongoDB binary
+        uses: actions/cache@v6
+        with:
+          path: /home/runner/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install from the lockfile
+        run: npm ci --no-audit --no-fund
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+  docker:
+    name: Docker image and compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only to run scripts/smoke-test.mjs (plain fetch, no dependencies).
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Build and start the stack (no .env), wait until healthy
+        run: docker compose up --detach --build --wait --wait-timeout 180
+
+      - name: Smoke test over HTTP
+        run: node scripts/smoke-test.mjs http://localhost:3000
+
+      - name: The image runs as non-root and holds no sources, tests, dev dependencies or secrets
+        run: |
+          uid=$(docker run --rm book-club-notes:local id -u)
+          echo "uid: $uid"
+          test "$uid" != "0"
+          docker run --rm book-club-notes:local sh -c '
+            set -e
+            test ! -e /app/node_modules
+            test ! -e /app/.env
+            test ! -e /app/server/src
+            test -z "$(find /app -name "*.test.*")"
+            find /app -type f | sort
+          '
+
+      - name: Image size
+        run: |
+          bytes=$(docker image inspect book-club-notes:local --format '{{.Size}}')
+          mb=$((bytes / 1000 / 1000))
+          echo "book-club-notes:local is ${mb} MB"
+          echo "Image size: **${mb} MB** (book-club-notes:local, uncompressed)" >> "$GITHUB_STEP_SUMMARY"
+          test "$mb" -lt 300
+
+      - name: Clean shutdown on SIGTERM (well under Docker's 10 s limit)
+        run: |
+          start=$(date +%s)
+          docker compose stop app
+          elapsed=$(( $(date +%s) - start ))
+          echo "app stopped in ${elapsed}s"
+          docker compose logs --no-color app > app.log
+          grep -q '"msg":"shutting down"' app.log
+          test "$elapsed" -lt 8
+
+      - name: Restart without deleting volumes; the note is still there
+        run: |
+          docker compose down
+          docker compose up --detach --wait --wait-timeout 120
+          node scripts/smoke-test.mjs http://localhost:3000 --persisted
+
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color --timestamps
+
+      - name: Clean up
+        if: always()
+        run: docker compose down --volumes --remove-orphans

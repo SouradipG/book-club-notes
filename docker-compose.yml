@@ -1,0 +1,48 @@
+# Book Club Notes: the app and MongoDB. Runs with no .env file:
+#
+#   docker compose up        then open http://localhost:3000
+#
+# Every setting has a default here. Optional: a gitignored .env next to this
+# file is read by Compose for the ${...} values below, e.g. GEMINI_API_KEY to
+# turn on the AI summary. The key is passed to the container at runtime; it is
+# never written here or baked into the image.
+name: book-club-notes
+
+services:
+  mongo:
+    image: mongo:8
+    # Not published to the host: only the app can reach it, on the compose network.
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  app:
+    build: .
+    image: book-club-notes:local
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB: ${MONGODB_DB:-book-club-notes}
+      PORT: "3000"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY: "0"
+      # Optional. Empty means the AI summary says it isn't set up.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    # The server exits within 5 s of SIGTERM; Docker would force it after 10 s.
+    stop_grace_period: 10s
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

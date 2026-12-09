@@ -18,7 +18,7 @@ import { cp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { bundleServer } from "./bundle-server.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const webDist = join(root, "web", "dist");
@@ -53,42 +53,10 @@ await cp(
 );
 log("static: web/dist (without index.html) + videos/");
 
-// 2. The Express app as one bundled ES module.
-await build({
-  entryPoints: [join(root, "server", "src", "vercel.ts")],
+// 2. The Express app as one bundled ES module (same bundling as the Docker image).
+await bundleServer({
+  entry: join(root, "server", "src", "vercel.ts"),
   outfile: join(fn, "index.mjs"),
-  bundle: true,
-  platform: "node",
-  target: "node24",
-  format: "esm",
-  sourcemap: false,
-  legalComments: "none",
-  logLevel: "warning",
-  // Optional MongoDB driver add-ons we don't use; the driver loads them lazily
-  // inside try/catch, so leaving them out is safe.
-  external: [
-    "kerberos",
-    "@mongodb-js/zstd",
-    "@aws-sdk/credential-providers",
-    // Not gcp-metadata: MongoDB loads it only optionally, but the Gemini SDK's
-    // auth library requires it at load time, so it must be bundled.
-    "snappy",
-    "socks",
-    "aws4",
-    "mongodb-client-encryption",
-  ],
-  // Bundled CommonJS dependencies (Express etc.) expect require/__dirname,
-  // which ES modules don't have; recreate them.
-  banner: {
-    js: [
-      'import { createRequire as __createRequire } from "node:module";',
-      'import { fileURLToPath as __fileURLToPath } from "node:url";',
-      'import { dirname as __pathDirname } from "node:path";',
-      "const require = __createRequire(import.meta.url);",
-      "const __filename = __fileURLToPath(import.meta.url);",
-      "const __dirname = __pathDirname(__filename);",
-    ].join("\n"),
-  },
 });
 await mkdir(join(fn, "web"), { recursive: true });
 await cp(join(webDist, "index.html"), join(fn, "web", "index.html"));
