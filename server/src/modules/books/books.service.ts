@@ -7,6 +7,8 @@ export interface BooksService {
   listBooks(filter: BookFilter): Promise<Book[]>;
   /** @throws AppError 404 BOOK_NOT_FOUND */
   getBook(id: string): Promise<Book>;
+  /** For other modules acting on a book's data. @throws AppError 404 BOOK_NOT_FOUND */
+  assertBookExists(id: string): Promise<void>;
 }
 
 export const toBook = ({ _id, ...rest }: BookDoc): Book => ({
@@ -24,6 +26,9 @@ export function createBooksService(repo: BooksRepo): BooksService {
       const doc = await repo.findById(id);
       if (!doc) throw bookNotFound();
       return toBook(doc);
+    },
+    async assertBookExists(id) {
+      if (!(await repo.exists(id))) throw bookNotFound();
     },
   };
 }

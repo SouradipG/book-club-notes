@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   "MALFORMED_JSON",
   "PAYLOAD_TOO_LARGE",
   "RATE_LIMITED",
+  "IDEMPOTENCY_KEY_REUSED",
   "INTERNAL_ERROR",
 ] as const;
 

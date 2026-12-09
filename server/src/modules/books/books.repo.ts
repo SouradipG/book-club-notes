@@ -6,6 +6,7 @@ import { type BookDoc, booksCollection } from "../../db/collections";
 export interface BooksRepo {
   findAll(category: BookCategory | null): Promise<BookDoc[]>;
   findById(id: string): Promise<BookDoc | null>;
+  exists(id: string): Promise<boolean>;
 }
 
 export function createBooksRepo(db: Db): BooksRepo {
@@ -17,5 +18,7 @@ export function createBooksRepo(db: Db): BooksRepo {
         .sort({ title: 1 })
         .toArray(),
     findById: (id) => books.findOne({ _id: id }),
+    exists: async (id) =>
+      (await books.countDocuments({ _id: id }, { limit: 1 })) > 0,
   };
 }

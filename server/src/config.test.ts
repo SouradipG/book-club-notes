@@ -11,6 +11,7 @@ describe("loadConfig", () => {
       logLevel: "info",
       mongodbUri: URI,
       mongodbDb: "book-club-notes",
+      trustProxyHops: 0,
     });
   });
 
@@ -23,6 +24,7 @@ describe("loadConfig", () => {
         MONGODB_URI:
           "mongodb+srv://user:pass@cluster0.example.net/?retryWrites=true",
         MONGODB_DB: "bcn_prod",
+        TRUST_PROXY: "1",
       }),
     ).toEqual({
       nodeEnv: "production",
@@ -31,6 +33,7 @@ describe("loadConfig", () => {
       mongodbUri:
         "mongodb+srv://user:pass@cluster0.example.net/?retryWrites=true",
       mongodbDb: "bcn_prod",
+      trustProxyHops: 1,
     });
   });
 
@@ -45,6 +48,7 @@ describe("loadConfig", () => {
     ["an unknown NODE_ENV", { NODE_ENV: "staging" }, /NODE_ENV/],
     ["a non-Mongo URI", { MONGODB_URI: "http://localhost" }, /mongodb:\/\//],
     ["an unsafe database name", { MONGODB_DB: "a/b" }, /MONGODB_DB/],
+    ["a non-numeric proxy count", { TRUST_PROXY: "true" }, /TRUST_PROXY/],
   ])("rejects %s", (_label, overrides, message) => {
     expect(() => loadConfig({ MONGODB_URI: URI, ...overrides })).toThrow(
       message,

@@ -23,6 +23,9 @@ const EnvSchema = z.object({
     .string()
     .regex(/^[A-Za-z0-9_-]{1,63}$/, "MONGODB_DB must be a plain database name")
     .default("book-club-notes"),
+  // Number of reverse proxies in front of the app (e.g. 1 on Vercel), so the
+  // client IP used for rate limiting comes from X-Forwarded-For. 0 = none.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
 });
 
 export interface Config {
@@ -31,6 +34,7 @@ export interface Config {
   logLevel: "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
   mongodbUri: string;
   mongodbDb: string;
+  trustProxyHops: number;
 }
 
 export class ConfigError extends Error {
@@ -52,5 +56,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     logLevel: e.LOG_LEVEL,
     mongodbUri: e.MONGODB_URI,
     mongodbDb: e.MONGODB_DB,
+    trustProxyHops: e.TRUST_PROXY,
   };
 }

@@ -1,6 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { createApp } from "./app";
 import { loadConfig } from "./config";
 import { createMongoClient } from "./db/client";
+import { ensureIndexes } from "./db/indexes";
 import { seedBooks } from "./db/seed";
 import { createLogger } from "./logger";
 
@@ -8,13 +10,21 @@ import { createLogger } from "./logger";
 const config = loadConfig(process.env);
 const logger = createLogger(config);
 const client = createMongoClient(config.mongodbUri);
+const videoDir = fileURLToPath(new URL("../assets/video", import.meta.url));
 
 try {
   await client.connect();
   const db = client.db(config.mongodbDb);
+  await ensureIndexes(db);
   await seedBooks(db);
 
-  const server = createApp({ db, logger }).listen(config.port, () => {
+  const app = createApp({
+    db,
+    logger,
+    trustProxyHops: config.trustProxyHops,
+    videoDir,
+  });
+  const server = app.listen(config.port, () => {
     logger.info(`API listening on http://localhost:${config.port}`);
   });
 

@@ -27,6 +27,19 @@ function isBodyParserError(
   );
 }
 
+/** A 4xx status from an http-errors style error (body-parser, serve-static), else null. */
+function clientErrorStatus(err: unknown): number | null {
+  if (typeof err !== "object" || err === null) return null;
+  const { status, statusCode } = err as {
+    status?: unknown;
+    statusCode?: unknown;
+  };
+  const value = typeof status === "number" ? status : statusCode;
+  return typeof value === "number" && value >= 400 && value < 500
+    ? value
+    : null;
+}
+
 function isDatabaseUnavailable(err: unknown): boolean {
   return (
     err instanceof MongoServerSelectionError ||
@@ -63,15 +76,24 @@ export function mapError(err: unknown): Mapped {
         field: null,
       };
     }
-    if (err.status >= 400 && err.status < 500) {
-      // e.g. unsupported charset/encoding: still the client's fault.
-      return {
-        status: err.status,
-        code: "VALIDATION_ERROR",
-        message: "Request body could not be read.",
-        field: null,
-      };
-    }
+  }
+  const status = clientErrorStatus(err);
+  if (status === 403 || status === 404) {
+    // From static file serving (e.g. a path-traversal attempt): don't reveal which.
+    return {
+      status: 404,
+      code: "NOT_FOUND",
+      message: "Not found.",
+      field: null,
+    };
+  }
+  if (status !== null) {
+    return {
+      status,
+      code: "VALIDATION_ERROR",
+      message: "The request could not be processed.",
+      field: null,
+    };
   }
   if (isDatabaseUnavailable(err)) {
     return {

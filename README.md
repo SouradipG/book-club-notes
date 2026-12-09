@@ -33,23 +33,44 @@ docker run -d --name bcn-mongo -p 27017:27017 mongo:8.0
 npm run dev -w server          # API on http://localhost:3000, restarts on file changes
 ```
 
-On start, the server connects, seeds the five books (idempotently) and listens. Try:
+On start, the server connects, creates its indexes, seeds the five books (idempotently) and listens. Try:
 
 ```powershell
 curl.exe http://localhost:3000/api/health
 curl.exe "http://localhost:3000/api/books?category=fiction"
-curl.exe http://localhost:3000/api/books/walden
+curl.exe -H "Content-Type: application/json" -d '{\"text\":\"My first note\"}' http://localhost:3000/api/books/walden/notes
+curl.exe http://localhost:3000/api/books/walden/notes
 ```
 
-### API so far
+### API
 
-| Method | Path                                           | Notes                                           |
-| ------ | ---------------------------------------------- | ----------------------------------------------- |
-| GET    | `/api/health`                                  | `{ status: "ok" }`, or 503 if the DB is down    |
-| GET    | `/api/books?category=all\|fiction\|nonfiction` | `{ books: Book[] }`, sorted by title            |
-| GET    | `/api/books/:bookId`                           | `{ book: Book }`; unknown or malformed id → 404 |
+All responses are JSON. All reader data (notes, progress) is stored with the reader's id. That id is set by one middleware (`readerContext`) for the single demo reader, never taken from the request.
 
-Every error has the shape `{ "error": { "code", "message", "field" } }`. Current codes are `BOOK_NOT_FOUND`, `VALIDATION_ERROR`, `NOT_FOUND`, `MALFORMED_JSON`, `PAYLOAD_TOO_LARGE`, `DATABASE_UNAVAILABLE` and `INTERNAL_ERROR`.
+| Method | Path                                           | Body / notes                                                                                    |
+| ------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`                                  | `{ status: "ok" }`, or 503 if the DB is down                                                    |
+| GET    | `/api/books?category=all\|fiction\|nonfiction` | `{ books }`, sorted by title                                                                    |
+| GET    | `/api/books/:bookId`                           | `{ book }`. An unknown or malformed id returns 404 `BOOK_NOT_FOUND`                             |
+| GET    | `/api/books/:bookId/notes`                     | `{ notes }`: pinned first in video order, then newest first                                     |
+| POST   | `/api/books/:bookId/notes`                     | `{ text, pinnedAtSec? }`. Returns 201 `{ note }`. Optional `Idempotency-Key` header (see below) |
+| PATCH  | `/api/books/:bookId/notes/:noteId`             | `{ text?, pinnedAtSec? }`; `pinnedAtSec: null` unpins. A malformed note id returns 400          |
+| DELETE | `/api/books/:bookId/notes/:noteId`             | 204, or 404 if the note doesn't exist                                                           |
+| GET    | `/api/books/:bookId/progress`                  | `{ progress: { positionSec, updatedAt } }`. Returns 0 and `null` before anything is saved       |
+| PUT    | `/api/books/:bookId/progress`                  | `{ positionSec, clientTs }`. Saves older than the stored one are ignored (`applied: false`)     |
+| GET    | `/videos/intro.mp4`                            | The intro video, with Range support for seeking                                                 |
+
+**Note text rules:** text is trimmed and Unicode-normalised. Empty or missing text returns `NOTE_EMPTY`. The limit is 2,000 characters as a person sees them (an emoji counts as one); over that returns `NOTE_TOO_LONG`.
+
+**Idempotent creates:** if a create request is retried with the same `Idempotency-Key`, the API returns the original note (200, `Idempotent-Replayed: true`) instead of creating a duplicate. Reusing a key for different content returns 409 `IDEMPOTENCY_KEY_REUSED`. A unique index enforces this, so it holds even when retries arrive at the same moment.
+
+Every error has the shape `{ "error": { "code", "message", "field" } }`. The codes are `BOOK_NOT_FOUND`, `NOTE_EMPTY`, `NOTE_TOO_LONG`, `VALIDATION_ERROR`, `NOT_FOUND`, `IDEMPOTENCY_KEY_REUSED`, `MALFORMED_JSON`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `DATABASE_UNAVAILABLE` and `INTERNAL_ERROR`.
+
+### Security
+
+- **Content Security Policy:** strict, with everything same-origin and no `unsafe-inline` for scripts or styles. Helmet also sets the other standard protective headers.
+- **Request limits:** a 64 kb JSON body limit, which fits the largest legitimate note.
+- **Rate limits** per client IP, counted per minute: 300 API requests and 120 writes.
+- **Strict input validation:** unknown fields are rejected and inputs are type-checked before any query, so request values can't become MongoDB operators.
 
 ## Test
 
@@ -70,6 +91,12 @@ _Kept up to date as trade-offs are made._
 
 - **Unknown query parameters are rejected (400),** including cache-busters like `?_=123`. This is deliberate, to match the rule that unexpected input is refused rather than ignored.
 - **A database that is down when the server starts stops the process** (exit code 1). It doesn't start in a degraded state. If the database goes down while the server is running, requests get 503 `DATABASE_UNAVAILABLE` after about 3 s.
+- **Rate-limit counters are kept in memory per process.** That's fine for one server, but on a serverless host each instance counts separately.
+- **Note edits are last-write-wins.** Editing the same note in two tabs keeps whichever save arrives last. There's no version check.
+- **Retrying a create after deleting the note creates it again.** The idempotency key is removed with the note.
+- **No pagination on the notes list.** That's fine for one reader's notes on a book.
+- **Progress order uses the client's clock** (`clientTs`). Saves are compared within one device, but if a device's clock was far ahead and is then corrected, its new saves are ignored until the clock catches up.
+- **Video positions and pins are capped at 24 hours.** The server doesn't know each video's real length.
 
 - **Note length is counted in grapheme clusters** (`Intl.Segmenter`), so a browser with an older Unicode/ICU version may count a very new emoji differently from the server. The server's count is final.
 - **Only whitespace is trimmed.** Invisible non-whitespace characters such as a zero-width space (U+200B) count as content, so a note containing only those is accepted.
