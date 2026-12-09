@@ -41,6 +41,8 @@ export interface ApiRequest {
   json?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Let the request outlive the page (used when the tab is hidden or closed). */
+  keepalive?: boolean;
 }
 
 /**
@@ -52,7 +54,7 @@ export async function apiFetch<T>(
   path: string,
   request: ApiRequest = {},
 ): Promise<T> {
-  const { method = "GET", json, headers = {}, signal } = request;
+  const { method = "GET", json, headers = {}, signal, keepalive } = request;
   const init: RequestInit = {
     method,
     headers: {
@@ -62,6 +64,7 @@ export async function apiFetch<T>(
     },
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
     ...(signal ? { signal } : {}),
+    ...(keepalive ? { keepalive } : {}),
   };
 
   let response: Response;

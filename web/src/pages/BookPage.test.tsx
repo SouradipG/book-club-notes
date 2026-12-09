@@ -31,7 +31,9 @@ describe("book page", () => {
       (li) => li.querySelector(".note-text")?.textContent,
     );
     expect(texts).toEqual(["Pinned note", "Unpinned note"]);
-    expect(within(items[0]!).getByText("Pinned at 1:15")).toBeInTheDocument();
+    expect(
+      within(items[0]!).getByRole("button", { name: "Jump to 1:15" }),
+    ).toBeInTheDocument();
   });
 
   it("shows a proper not-found page for an unknown book", async () => {

@@ -3,11 +3,13 @@ import { useCallback, useRef, useState } from "react";
 import { createNote, fetchNotes, noteKeys } from "../../api/notes";
 import { QueryState } from "../../components/QueryState";
 import { draftKeys } from "../../lib/drafts";
+import { usePlayer } from "../video/useVideoProgress";
 import { NoteForm } from "./NoteForm";
 import { NoteItem } from "./NoteItem";
 
 export function NotesSection({ bookId }: { bookId: string }) {
   const queryClient = useQueryClient();
+  const player = usePlayer();
   // Keyed by book: a slow response for a previous book lands in that book's
   // cache entry and can never show up here.
   const notes = useQuery({
@@ -42,11 +44,12 @@ export function NotesSection({ bookId }: { bookId: string }) {
         initialText=""
         label="New note"
         submitLabel="Add note"
-        onSave={async (text, key) => {
-          await createNote(bookId, text, key);
+        onSave={async ({ text, idempotencyKey, pinnedAtSec }) => {
+          await createNote(bookId, text, idempotencyKey, pinnedAtSec);
           await refresh();
         }}
         onSaved={() => announce("Note saved.")}
+        {...(player ? { getVideoTime: player.getCurrentTime } : {})}
       />
 
       <QueryState query={notes} label="notes">

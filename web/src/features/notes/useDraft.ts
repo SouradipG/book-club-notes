@@ -9,18 +9,28 @@ import {
 
 export interface DraftState {
   text: string;
+  pinnedAtSec: number | null;
   /** True if unsaved text from an earlier visit was restored. */
   restored: boolean;
   setText(text: string): void;
-  /** The Idempotency-Key for saving the current text; created once, then reused. */
+  setPin(seconds: number | null): void;
+  /** The Idempotency-Key for saving the current text and pin; created once, then reused. */
   ensureKey(): string;
   /** Call only after the server has confirmed the save. */
   clear(): void;
 }
 
+/** Changing the content makes it a new request, so it drops the old key. */
+function withoutKey(draft: Draft): Draft {
+  const copy = { ...draft };
+  delete copy.idempotencyKey;
+  return copy;
+}
+
 /**
- * A note's text, written through to localStorage on every change and removed
- * only by clear(), i.e. once the server has confirmed the save.
+ * A note's text (and, for new notes, its pin), written through to
+ * localStorage on every change and removed only by clear(), i.e. once the
+ * server has confirmed the save.
  */
 export function useDraft(storageKey: string, initialText: string): DraftState {
   const [initial] = useState(() => {
@@ -47,9 +57,15 @@ export function useDraft(storageKey: string, initialText: string): DraftState {
 
   return {
     text: draft.text,
+    pinnedAtSec: draft.pinnedAtSec ?? null,
     restored: initial.restored,
-    // New text is a new request: it gets a new key on its first save attempt.
-    setText: (text) => update({ text }),
+    setText: (text) => update({ ...withoutKey(current.current), text }),
+    setPin: (seconds) => {
+      const next = withoutKey(current.current);
+      if (seconds === null) delete next.pinnedAtSec;
+      else next.pinnedAtSec = seconds;
+      update(next);
+    },
     ensureKey: () => {
       const existing = current.current.idempotencyKey;
       if (existing) return existing;

@@ -34,10 +34,11 @@ export async function createNote(
   bookId: string,
   text: string,
   idempotencyKey: string,
+  pinnedAtSec: number | null = null,
 ): Promise<Note> {
   const body = await apiFetch<NoteResponse>(notesPath(bookId), {
     method: "POST",
-    json: { text },
+    json: pinnedAtSec === null ? { text } : { text, pinnedAtSec },
     headers: { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey },
   });
   return body.note;

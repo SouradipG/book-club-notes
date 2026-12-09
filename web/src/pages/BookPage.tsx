@@ -1,9 +1,15 @@
+import type { Book } from "@bcn/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { bookKeys, fetchBook } from "../api/books";
 import { ApiError } from "../api/client";
 import { QueryState } from "../components/QueryState";
 import { NotesSection } from "../features/notes/NotesSection";
+import {
+  PlayerContext,
+  useVideoProgress,
+} from "../features/video/useVideoProgress";
+import { VideoPlayer } from "../features/video/VideoPlayer";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 import { CategoryTag } from "./BookListPage";
 import { NotFoundPage } from "./NotFoundPage";
@@ -30,21 +36,38 @@ export function BookPage() {
       <p>
         <Link to="/">Back to all books</Link>
       </p>
+      {/* Keyed by book: switching books starts with fresh video, note state and drafts. */}
       <QueryState query={book} label="book">
-        {(b) => (
-          <article>
-            <header className="book-header">
-              <h1>{b.title}</h1>
-              <p className="muted">
-                {b.author} <CategoryTag category={b.category} />
-              </p>
-              <p>{b.description}</p>
-            </header>
-            {/* Keyed by book: switching books starts with fresh note state and drafts. */}
-            <NotesSection key={b.id} bookId={b.id} />
-          </article>
-        )}
+        {(b) => <BookDetail key={b.id} book={b} />}
       </QueryState>
     </>
+  );
+}
+
+function BookDetail({ book }: { book: Book }) {
+  const video = useVideoProgress(book.id);
+
+  return (
+    <PlayerContext.Provider value={video.player}>
+      <article>
+        <header className="book-header">
+          <h1>{book.title}</h1>
+          <p className="muted">
+            {book.author} <CategoryTag category={book.category} />
+          </p>
+          <p>{book.description}</p>
+        </header>
+        <div className="book-layout">
+          <VideoPlayer
+            src={book.videoUrl}
+            title={book.title}
+            videoRef={video.videoRef}
+            restoreStatus={video.restoreStatus}
+            onRetryRestore={video.retryRestore}
+          />
+          <NotesSection bookId={book.id} />
+        </div>
+      </article>
+    </PlayerContext.Provider>
   );
 }

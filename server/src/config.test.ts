@@ -6,7 +6,6 @@ const URI = "mongodb://localhost:27017";
 describe("loadConfig", () => {
   it("applies defaults when only the required value is set", () => {
     expect(loadConfig({ MONGODB_URI: URI })).toEqual({
-      nodeEnv: "development",
       port: 3000,
       logLevel: "info",
       mongodbUri: URI,
@@ -18,7 +17,6 @@ describe("loadConfig", () => {
   it("reads and coerces every variable", () => {
     expect(
       loadConfig({
-        NODE_ENV: "production",
         PORT: "8080",
         LOG_LEVEL: "warn",
         MONGODB_URI:
@@ -27,7 +25,6 @@ describe("loadConfig", () => {
         TRUST_PROXY: "1",
       }),
     ).toEqual({
-      nodeEnv: "production",
       port: 8080,
       logLevel: "warn",
       mongodbUri:
@@ -45,7 +42,6 @@ describe("loadConfig", () => {
   it.each([
     ["a non-numeric port", { PORT: "abc" }, /PORT/],
     ["an out-of-range port", { PORT: "70000" }, /PORT/],
-    ["an unknown NODE_ENV", { NODE_ENV: "staging" }, /NODE_ENV/],
     ["a non-Mongo URI", { MONGODB_URI: "http://localhost" }, /mongodb:\/\//],
     ["an unsafe database name", { MONGODB_DB: "a/b" }, /MONGODB_DB/],
     ["a non-numeric proxy count", { TRUST_PROXY: "true" }, /TRUST_PROXY/],

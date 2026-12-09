@@ -11,6 +11,7 @@ import {
 } from "./http/rateLimit";
 import { readerContext } from "./http/readerContext";
 import { securityHeaders } from "./http/security";
+import { webApp } from "./http/webApp";
 import { createBooksRepo } from "./modules/books/books.repo";
 import { createBooksRouter } from "./modules/books/books.routes";
 import { createBooksService } from "./modules/books/books.service";
@@ -29,6 +30,8 @@ export interface AppDeps {
   rateLimits?: RateLimitOptions;
   /** Directory holding the intro video, served at /videos. Omit to not serve it. */
   videoDir?: string;
+  /** The built web app (web/dist). Omit when something else serves it (Vite in dev). */
+  webDir?: string;
   /** Injectable clock for tests. */
   now?: () => Date;
 }
@@ -47,6 +50,7 @@ export function createApp({
   trustProxyHops = 0,
   rateLimits = DEFAULT_RATE_LIMITS,
   videoDir,
+  webDir,
   now,
 }: AppDeps): Express {
   const app = express();
@@ -101,6 +105,8 @@ export function createApp({
   api.use(createNotesRouter(notesService));
   api.use(createProgressRouter(progressService));
   app.use("/api", api);
+
+  if (webDir) app.use(webApp(webDir));
 
   app.use(notFound);
   app.use(errorHandler);

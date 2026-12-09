@@ -6,9 +6,6 @@ import { z } from "zod";
  * (Spring equivalent: @ConfigurationProperties + @Validated.)
  */
 const EnvSchema = z.object({
-  NODE_ENV: z
-    .enum(["development", "test", "production"])
-    .default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
@@ -29,7 +26,6 @@ const EnvSchema = z.object({
 });
 
 export interface Config {
-  nodeEnv: "development" | "test" | "production";
   port: number;
   logLevel: "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
   mongodbUri: string;
@@ -51,7 +47,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   }
   const e = result.data;
   return {
-    nodeEnv: e.NODE_ENV,
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
     mongodbUri: e.MONGODB_URI,

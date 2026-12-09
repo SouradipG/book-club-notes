@@ -2,8 +2,15 @@ import { normalizeNoteText, validateNoteText } from "@bcn/shared";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useId } from "react";
 import { errorMessage } from "../../components/QueryState";
+import { formatVideoTime } from "../../lib/format";
 import { CharCounter } from "./CharCounter";
 import { useDraft } from "./useDraft";
+
+interface SaveInput {
+  text: string;
+  idempotencyKey: string;
+  pinnedAtSec: number | null;
+}
 
 interface NoteFormProps {
   /** localStorage key for the draft. */
@@ -13,11 +20,16 @@ interface NoteFormProps {
   label: string;
   submitLabel: string;
   /** Must resolve only once the server has confirmed the save. */
-  onSave: (text: string, idempotencyKey: string) => Promise<unknown>;
+  onSave: (input: SaveInput) => Promise<unknown>;
   onSaved: () => void;
   onCancel?: () => void;
+  /** Offer "pin to the video's current time" (new notes only). */
+  getVideoTime?: () => number;
   autoFocus?: boolean;
 }
+
+/** Pins are stored to a tenth of a second. */
+const roundPin = (seconds: number) => Math.round(seconds * 10) / 10;
 
 export function NoteForm({
   storageKey,
@@ -27,14 +39,13 @@ export function NoteForm({
   onSave,
   onSaved,
   onCancel,
+  getVideoTime,
   autoFocus = false,
 }: NoteFormProps) {
   const id = useId();
   const draft = useDraft(storageKey, initialText);
-  const save = useMutation({
-    mutationFn: ({ text, key }: { text: string; key: string }) =>
-      onSave(text, key),
-  });
+  const save = useMutation({ mutationFn: (input: SaveInput) => onSave(input) });
+
   const validation = validateNoteText(draft.text);
   const unchanged =
     initialText !== "" &&
@@ -50,10 +61,14 @@ export function NoteForm({
     event.preventDefault();
     if (!canSubmit) return;
     try {
-      // Same key for every retry of this text, so a save that actually
-      // succeeded (but whose response was lost) is never duplicated.
-      const key = draft.ensureKey();
-      await save.mutateAsync({ text: draft.text, key });
+      // Same key (and same pin time) for every retry of this draft, so a save
+      // that actually succeeded but whose response was lost is never duplicated.
+      const idempotencyKey = draft.ensureKey();
+      await save.mutateAsync({
+        text: draft.text,
+        idempotencyKey,
+        pinnedAtSec: draft.pinnedAtSec,
+      });
       draft.clear(); // only now: the server has the note
       save.reset();
       onSaved();
@@ -64,6 +79,7 @@ export function NoteForm({
 
   const counterId = `${id}-count`;
   const errorId = `${id}-error`;
+  const pinId = `${id}-pin`;
 
   return (
     <form className="note-form" onSubmit={handleSubmit} noValidate>
@@ -82,6 +98,27 @@ export function NoteForm({
         }}
       />
       <CharCounter id={counterId} result={validation} />
+      {getVideoTime && (
+        <div className="checkbox-row">
+          <input
+            id={pinId}
+            type="checkbox"
+            checked={draft.pinnedAtSec !== null}
+            disabled={save.isPending}
+            onChange={(e) => {
+              // The time is captured when ticked, and shown, so the reader sees
+              // exactly what will be saved. Untick and tick again to update it.
+              draft.setPin(e.target.checked ? roundPin(getVideoTime()) : null);
+              if (save.isError) save.reset();
+            }}
+          />
+          <label htmlFor={pinId}>
+            {draft.pinnedAtSec !== null
+              ? `Pin to the video at ${formatVideoTime(draft.pinnedAtSec)}`
+              : "Pin to the video's current time"}
+          </label>
+        </div>
+      )}
       {save.isError && (
         <p id={errorId} role="alert" className="field-error">
           {errorMessage(save.error)} Your text has been kept, so you can try

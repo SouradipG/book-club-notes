@@ -12,6 +12,7 @@ export default defineConfig(
       "**/dist/**",
       "**/coverage/**",
       "ai-logs/**",
+      ".vercel/**",
     ],
   },
   js.configs.recommended,

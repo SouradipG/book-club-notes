@@ -69,10 +69,19 @@ export interface RecordedRequest {
   path: string;
   body: unknown;
   idempotencyKey: string | null;
+  keepalive: boolean;
+}
+
+export interface StoredProgress {
+  positionSec: number;
+  clientTs: number;
+  updatedAt: string;
 }
 
 export interface FakeApi {
   notes: (Note & { idempotencyKey?: string })[];
+  /** Saved video position per book. */
+  progress: Record<string, StoredProgress>;
   requests: RecordedRequest[];
   addNote(bookId: string, text: string, pinnedAtSec?: number | null): Note;
   /** What POST /notes does: create, or replay the note already created with this key. */
@@ -80,6 +89,7 @@ export interface FakeApi {
     bookId: string,
     text: string,
     key?: string,
+    pinnedAtSec?: number | null,
   ): { note: Note; replayed: boolean };
   /** Requests matching method and path suffix. */
   requestsTo(method: string, pathEnd: string): RecordedRequest[];
@@ -93,6 +103,7 @@ export function createFakeApi(): {
   let nextId = 1;
   const api: FakeApi = {
     notes: [],
+    progress: {},
     requests: [],
     addNote(bookId, text, pinnedAtSec = null) {
       const now = new Date((clock += 60_000)).toISOString();
@@ -107,12 +118,12 @@ export function createFakeApi(): {
       api.notes.push(note);
       return note;
     },
-    create(bookId, text, key) {
+    create(bookId, text, key, pinnedAtSec = null) {
       const existing = key
         ? api.notes.find((n) => n.idempotencyKey === key)
         : undefined;
       if (existing) return { note: publicNote(existing), replayed: true };
-      const note = api.addNote(bookId, text.trim());
+      const note = api.addNote(bookId, text.trim(), pinnedAtSec);
       if (key)
         Object.assign(api.notes[api.notes.length - 1]!, {
           idempotencyKey: key,
@@ -139,6 +150,7 @@ export function createFakeApi(): {
       path: url.pathname,
       body,
       idempotencyKey: request.headers.get("Idempotency-Key"),
+      keepalive: request.keepalive,
     });
   };
 
@@ -197,10 +209,50 @@ export function createFakeApi(): {
       await record(request);
       const bookId = String(params.bookId);
       if (!findBook(bookId)) return bookNotFound();
-      const { text } = (await request.json()) as { text: string };
+      const { text, pinnedAtSec = null } = (await request.json()) as {
+        text: string;
+        pinnedAtSec?: number | null;
+      };
       const key = request.headers.get("Idempotency-Key") ?? undefined;
-      const { note, replayed } = api.create(bookId, text, key);
+      const { note, replayed } = api.create(bookId, text, key, pinnedAtSec);
       return HttpResponse.json({ note }, { status: replayed ? 200 : 201 });
+    }),
+    http.get("/api/books/:bookId/progress", async ({ request, params }) => {
+      await record(request);
+      const bookId = String(params.bookId);
+      if (!findBook(bookId)) return bookNotFound();
+      const stored = api.progress[bookId];
+      return HttpResponse.json({
+        progress: stored
+          ? { positionSec: stored.positionSec, updatedAt: stored.updatedAt }
+          : { positionSec: 0, updatedAt: null },
+      });
+    }),
+    http.put("/api/books/:bookId/progress", async ({ request, params }) => {
+      await record(request);
+      const bookId = String(params.bookId);
+      if (!findBook(bookId)) return bookNotFound();
+      const { positionSec, clientTs } = (await request.json()) as {
+        positionSec: number;
+        clientTs: number;
+      };
+      const stored = api.progress[bookId];
+      const applied = !stored || clientTs > stored.clientTs;
+      if (applied) {
+        api.progress[bookId] = {
+          positionSec,
+          clientTs,
+          updatedAt: new Date((clock += 1000)).toISOString(),
+        };
+      }
+      const current = api.progress[bookId]!;
+      return HttpResponse.json({
+        progress: {
+          positionSec: current.positionSec,
+          updatedAt: current.updatedAt,
+        },
+        applied,
+      });
     }),
     http.patch(
       "/api/books/:bookId/notes/:noteId",

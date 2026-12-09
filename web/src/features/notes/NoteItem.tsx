@@ -5,6 +5,7 @@ import { deleteNote, updateNote } from "../../api/notes";
 import { errorMessage } from "../../components/QueryState";
 import { clearDraft, draftKeys, loadDraft } from "../../lib/drafts";
 import { formatDateTime, formatVideoTime } from "../../lib/format";
+import { usePlayer } from "../video/useVideoProgress";
 import { NoteForm } from "./NoteForm";
 
 interface NoteItemProps {
@@ -16,6 +17,8 @@ interface NoteItemProps {
   onDeleted: () => void;
 }
 
+const roundPin = (seconds: number) => Math.round(seconds * 10) / 10;
+
 export function NoteItem({
   bookId,
   note,
@@ -24,6 +27,7 @@ export function NoteItem({
   onDeleted,
 }: NoteItemProps) {
   const textId = useId();
+  const player = usePlayer();
   const editKey = draftKeys.editNote(bookId, note.id);
   // An unsaved edit from earlier (failed save, refresh) reopens the editor.
   const [editing, setEditing] = useState(() => {
@@ -52,6 +56,20 @@ export function NoteItem({
     },
   });
 
+  // Setting the pin is idempotent (same value, same result), so a retry is safe.
+  const pin = useMutation({
+    mutationFn: async (pinnedAtSec: number | null) => {
+      await updateNote(bookId, note.id, { pinnedAtSec });
+      await refresh();
+    },
+    onSuccess: (_data, pinnedAtSec) =>
+      announce(
+        pinnedAtSec === null
+          ? "Pin removed."
+          : `Pinned at ${formatVideoTime(pinnedAtSec)}.`,
+      ),
+  });
+
   if (editing) {
     return (
       <li className="note">
@@ -61,7 +79,7 @@ export function NoteItem({
           label="Edit note"
           submitLabel="Save changes"
           autoFocus
-          onSave={async (text) => {
+          onSave={async ({ text }) => {
             await updateNote(bookId, note.id, { text });
             await refresh();
           }}
@@ -78,10 +96,21 @@ export function NoteItem({
     );
   }
 
+  const busy = remove.isPending || pin.isPending;
+  const error = remove.error ?? pin.error;
+
   return (
     <li className="note">
       {note.pinnedAtSec !== null && (
-        <p className="pin">Pinned at {formatVideoTime(note.pinnedAtSec)}</p>
+        <button
+          type="button"
+          className="pin-jump"
+          onClick={() => player?.seekTo(note.pinnedAtSec ?? 0)}
+          disabled={!player}
+          aria-describedby={textId}
+        >
+          Jump to {formatVideoTime(note.pinnedAtSec)}
+        </button>
       )}
       <p id={textId} className="note-text">
         {note.text}
@@ -98,7 +127,7 @@ export function NoteItem({
               type="button"
               className="danger"
               onClick={() => remove.mutate()}
-              disabled={remove.isPending}
+              disabled={busy}
               aria-describedby={textId}
             >
               {remove.isPending ? "Deleting..." : "Yes, delete"}
@@ -106,7 +135,7 @@ export function NoteItem({
             <button
               type="button"
               onClick={() => setConfirmingDelete(false)}
-              disabled={remove.isPending}
+              disabled={busy}
             >
               Keep it
             </button>
@@ -117,13 +146,37 @@ export function NoteItem({
               type="button"
               ref={editButton}
               onClick={() => setEditing(true)}
+              disabled={busy}
               aria-describedby={textId}
             >
               Edit
             </button>
+            {player && (
+              <button
+                type="button"
+                onClick={() => pin.mutate(roundPin(player.getCurrentTime()))}
+                disabled={busy}
+                aria-describedby={textId}
+              >
+                {note.pinnedAtSec === null
+                  ? "Pin to current time"
+                  : "Move pin to current time"}
+              </button>
+            )}
+            {note.pinnedAtSec !== null && (
+              <button
+                type="button"
+                onClick={() => pin.mutate(null)}
+                disabled={busy}
+                aria-describedby={textId}
+              >
+                Unpin
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setConfirmingDelete(true)}
+              disabled={busy}
               aria-describedby={textId}
             >
               Delete
@@ -131,9 +184,9 @@ export function NoteItem({
           </>
         )}
       </div>
-      {remove.isError && (
+      {error && (
         <p role="alert" className="field-error">
-          {errorMessage(remove.error)}
+          {errorMessage(error)}
         </p>
       )}
     </li>

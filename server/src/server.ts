@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app";
 import { loadConfig } from "./config";
@@ -11,6 +13,12 @@ const config = loadConfig(process.env);
 const logger = createLogger(config);
 const client = createMongoClient(config.mongodbUri);
 const videoDir = fileURLToPath(new URL("../assets/video", import.meta.url));
+// Serve the built web app too when it exists (`npm run build`), so one process
+// runs the whole thing on one origin. In development Vite serves the app instead.
+const builtWebDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
+const webDir = existsSync(join(builtWebDir, "index.html"))
+  ? builtWebDir
+  : undefined;
 
 try {
   await client.connect();
@@ -23,9 +31,14 @@ try {
     logger,
     trustProxyHops: config.trustProxyHops,
     videoDir,
+    ...(webDir ? { webDir } : {}),
   });
   const server = app.listen(config.port, () => {
-    logger.info(`API listening on http://localhost:${config.port}`);
+    logger.info(
+      webDir
+        ? `App and API on http://localhost:${config.port}`
+        : `API listening on http://localhost:${config.port} (web app not built; use Vite in dev)`,
+    );
   });
 
   const shutdown = (signal: string) => {

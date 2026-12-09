@@ -6,9 +6,12 @@
  */
 export interface Draft {
   text: string;
+  /** Video time a new note will be pinned to, if the reader chose to pin it. */
+  pinnedAtSec?: number;
   /**
-   * Idempotency-Key of the first attempt to save this exact text. Reused on
-   * retry, so a save that succeeded but whose response was lost isn't duplicated.
+   * Idempotency-Key of the first attempt to save this exact text and pin.
+   * Reused on retry, so a save that succeeded but whose response was lost
+   * isn't duplicated.
    */
   idempotencyKey?: string;
 }
@@ -26,11 +29,18 @@ export function loadDraft(key: string): Draft | null {
     if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
-    const { text, idempotencyKey } = parsed as Record<string, unknown>;
+    const { text, idempotencyKey, pinnedAtSec } = parsed as Record<
+      string,
+      unknown
+    >;
     if (typeof text !== "string") return null;
-    return typeof idempotencyKey === "string"
-      ? { text, idempotencyKey }
-      : { text };
+    return {
+      text,
+      ...(typeof pinnedAtSec === "number" && Number.isFinite(pinnedAtSec)
+        ? { pinnedAtSec }
+        : {}),
+      ...(typeof idempotencyKey === "string" ? { idempotencyKey } : {}),
+    };
   } catch {
     return null;
   }

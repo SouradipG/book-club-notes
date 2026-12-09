@@ -12,6 +12,9 @@
     "web"
   ],
   "scripts": {
+    "build": "npm run build -w web",
+    "build:vercel": "npm run build -w web && node scripts/build-vercel.mjs",
+    "start": "npm run start -w server",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "lint": "eslint .",
@@ -20,6 +23,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.2.0",
     "prettier": "^3.10.2",
