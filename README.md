@@ -90,7 +90,14 @@ Every error has the shape `{ "error": { "code", "message", "field" } }`. The cod
 
 ### Theme and design
 
-- **Tokens:** colours, radii, spacing and fonts are CSS custom properties in `web/src/styles/tokens.css`. The light and dark themes are two sets of values.
+- **Look:** a warm "reading room": parchment and ink in light mode, espresso in dark, with an oxblood accent. Titles use Fraunces (a serif) and the interface uses Inter, both self-hosted from npm (Fontsource) and bundled into `/assets`, so there are no requests to other sites.
+- **Tokens:** colours, fonts, the type scale, spacing, radii, shadows and motion timing are CSS custom properties in `web/src/styles/tokens.css`. The light and dark themes are two sets of colour values.
+- **Generated covers:** each book gets one of 7 cloth colours and 5 patterns, picked from a hash of its id (`web/src/lib/cover.ts`). They're drawn with CSS gradients from `data-palette` and `data-pattern` attributes, with the title added by CSS `content: attr(...)`. There are no images and no `style` attributes, so the CSP is unchanged. The video poster uses the same colours until the first frame appears.
+- **Pin timeline:** a bar under the video with a marker for each pinned note. Markers are SVG, so their position is an attribute (`cx="37.5%"`) rather than a style. Each marker is focusable, named after its note ("Pinned note at 0:15: ..."), and jumps the video on click, Enter or Space.
+- **Notes:** each note shows its pinned time as a chip that jumps the video, then the text and a quiet date. Edit stays visible, and the other actions sit in a "More actions" menu that follows the WAI-ARIA menu button pattern (arrow keys, Home, End, Escape, focus returned to the button).
+- **Book list:** each card shows a cover, the description, how many notes you have and where you stopped. These figures come from the existing notes and progress endpoints, one request each per book. A "Pick up where you left off" card links to the book you watched most recently.
+- **States:** skeleton placeholders while loading, a friendly empty state for notes, and a toast for "Note saved." and other actions. The toast stays in the page as an `aria-live` status, so screen readers announce it.
+- **Motion:** card lift, the menu opening, a note appearing and the toast. All of it is off when the reader prefers reduced motion; the toast then appears and disappears without moving.
 - **Choosing a theme:** the theme follows the system setting until the reader uses the toggle in the header. The choice is saved in `localStorage` and wins from then on.
 - **No flash, strict CSP:** `web/public/theme-init.js` applies a saved choice before the first paint. It's a blocking `<script src>` in `<head>`, not an inline script, so the CSP stays `script-src 'self'`.
 - **Back link:** the book page's back link returns to the filter the reader came from (`Back to Fiction books`). The filter is carried in router history state, so it survives a refresh. A direct visit goes back to all books.
@@ -144,6 +151,7 @@ Frontend tests render the whole app (React Testing Library) against a fake of th
 - saving offline, request timeouts (fake timers), the same idempotency key on retry, and the status line clearing
 - the theme: following the system setting, the saved override, the pre-paint script, and no inline scripts in `index.html`
 - the back link returning to the filter the reader came from
+- the pin timeline (markers placed in proportion to the video, click, Enter and Space, Tab order, names) and the "More actions" menu (its contents and full keyboard behaviour)
 - the video: nothing saved before the restore, the restore waiting for metadata, starting over when finished, every save trigger, and pins
 - an automated accessibility check with axe-core on each screen
 
@@ -171,7 +179,9 @@ _Kept up to date as trade-offs are made._
 - **Leaving a book and quickly coming back can show the older position** if the save made on leaving hasn't reached the server before the page reads it again. A later save corrects it.
 - **The video has no captions.** The sample clip has no dialogue. A real course video would need a captions track.
 - **On Vercel, the CDN's headers for `/assets` and `/videos` are set in `scripts/build-vercel.mjs`, not by Helmet.** Those files never reach Express. The page itself, which is where the CSP matters, is always served by Express.
-- **Colour contrast is checked with a script over the token values,** not by the automated axe test (jsdom doesn't compute colours). Every pair meets WCAG AA in both themes. The worst cases are body text 12.3:1, muted text 5.7:1, accent, error and tag text 5.5:1, and input borders 3.2:1.
+- **Colour contrast is checked with a script over the token values,** not by the automated axe test (jsdom doesn't compute colours). Every pair meets WCAG AA in both themes. The worst cases are body text 11.6:1, muted text 5.3:1, accent and error text 6.0:1, tag text 6.2:1, input borders 3.3:1, and cover title text 7.6:1. Cover ornaments (frames and rules) are decorative and never carry text.
+- **The book list makes two small requests per book** (notes and saved position) to show its counts. That's fine for five books. A larger catalogue would need a summary endpoint.
+- **Cover titles are decorative copies.** They're drawn by CSS and hidden from screen readers, because the real title is always shown as text beside the cover.
 - **The theme toggle switches between light and dark only.** Once a choice is saved, the app no longer follows the system setting. To go back to following it, clear the site's data.
 
 - **Note length is counted in grapheme clusters** (`Intl.Segmenter`), so a browser with an older Unicode/ICU version may count a very new emoji differently from the server. The server's count is final.
@@ -180,3 +190,5 @@ _Kept up to date as trade-offs are made._
 ## Credits
 
 The intro video is a clip from _Big Buck Bunny_ © Blender Foundation, licensed CC BY 3.0 (https://peach.blender.org). It's hosted with the app at `/videos/intro.mp4`.
+
+The fonts are Fraunces and Inter, both under the SIL Open Font License 1.1, installed from the Fontsource packages `@fontsource-variable/fraunces` and `@fontsource-variable/inter`.

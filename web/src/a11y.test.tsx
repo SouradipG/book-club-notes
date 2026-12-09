@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import axe from "axe-core";
 import { describe, expect, it } from "vitest";
 import { useFakeApi } from "./test/fakeApi";
+import { chooseNoteAction } from "./test/menu";
 import { renderApp } from "./test/render";
 
 const fake = useFakeApi();
@@ -35,11 +36,19 @@ describe("accessibility (axe)", () => {
     await screen.findByText("A pinned thought");
     expect(await violations()).toEqual([]);
 
-    // Editing and delete-confirmation states too.
-    await user.click(screen.getAllByRole("button", { name: "Edit" })[0]!);
-    await user.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    // The open "More actions" menu, and the editing and delete-confirmation
+    // states too.
+    await user.click(
+      screen.getAllByRole("button", { name: "More actions" })[0]!,
+    );
+    await screen.findByRole("menu");
     expect(await violations()).toEqual([]);
-  });
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getAllByRole("button", { name: "Edit" })[0]!);
+    await chooseNoteAction(user, "Delete");
+    expect(await violations()).toEqual([]);
+  }, 20_000); // axe runs three times here, and it's slow in jsdom
 
   it("not-found page has no violations", async () => {
     renderApp("/books/nope");

@@ -4,6 +4,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { createQueryClient } from "./queryClient";
+// Self-hosted variable fonts (bundled into /assets, so the CSP needs no
+// other origins). The browser downloads only the subsets a page uses.
+import "@fontsource-variable/fraunces/wght.css";
+import "@fontsource-variable/inter/wght.css";
 import "./styles/base.css";
 
 const root = document.getElementById("root");

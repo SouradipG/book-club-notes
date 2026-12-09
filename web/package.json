@@ -25,6 +25,8 @@
   },
   "dependencies": {
     "@bcn/shared": "*",
+    "@fontsource-variable/fraunces": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.1",
     "@tanstack/react-query": "^5.108.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

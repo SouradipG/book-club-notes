@@ -12,10 +12,17 @@ export function App() {
       </a>
       <header className="site-header">
         <div className="site-header-inner">
-          <Link to="/" className="site-title">
-            <BookMark />
-            Book Club Notes
-          </Link>
+          <div className="brand">
+            <Link to="/" className="site-title">
+              <span className="site-mark">
+                <BookMark />
+              </span>
+              Book Club Notes
+            </Link>
+            <span className="site-tagline">
+              A reading room for five classics
+            </span>
+          </div>
           <ThemeToggle />
         </div>
       </header>
@@ -32,13 +39,7 @@ export function App() {
 
 function BookMark() {
   return (
-    <svg
-      className="site-mark"
-      viewBox="0 0 24 24"
-      width="24"
-      height="24"
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
       <path
         d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15ZM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"
         fill="none"

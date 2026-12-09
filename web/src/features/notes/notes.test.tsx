@@ -1,9 +1,16 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REQUEST_TIMEOUT_MS } from "../../api/client";
 import { draftKeys, loadDraft } from "../../lib/drafts";
 import { errorJson, useFakeApi } from "../../test/fakeApi";
+import { chooseNoteAction } from "../../test/menu";
 import { setBrowserOnline, useBrowserOnline } from "../../test/network";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
@@ -392,8 +399,10 @@ describe("deleting a note", () => {
     const { user } = await openBook();
     const item = (await screen.findByText("Doomed note")).closest("li")!;
 
-    await user.click(within(item).getByRole("button", { name: "Delete" }));
+    await chooseNoteAction(user, "Delete", item);
     expect(fake.current.requestsTo("DELETE", "")).toHaveLength(0); // not yet
+    // Asking moves focus to the safe choice.
+    expect(within(item).getByRole("button", { name: "Keep it" })).toHaveFocus();
     await user.click(within(item).getByRole("button", { name: "Yes, delete" }));
 
     await waitFor(() =>
@@ -409,16 +418,19 @@ describe("deleting a note", () => {
   it("can back out of deleting", async () => {
     fake.current.addNote("walden", "Kept note");
     const { user } = await openBook();
-    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await screen.findByText("Kept note");
+    await chooseNoteAction(user, "Delete");
     await user.click(screen.getByRole("button", { name: "Keep it" }));
     expect(screen.getByText("Kept note")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
     expect(fake.current.notes).toHaveLength(1);
   });
 
   it("treats a note that's already gone as deleted", async () => {
     fake.current.addNote("walden", "Deleted elsewhere");
     const { user } = await openBook();
-    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await screen.findByText("Deleted elsewhere");
+    await chooseNoteAction(user, "Delete");
     fake.current.notes.length = 0; // e.g. an earlier attempt already deleted it
     await user.click(screen.getByRole("button", { name: "Yes, delete" }));
 
@@ -436,12 +448,93 @@ describe("deleting a note", () => {
       ),
     );
     const { user } = await openBook();
-    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await screen.findByText("Stubborn note");
+    await chooseNoteAction(user, "Delete");
     await user.click(screen.getByRole("button", { name: "Yes, delete" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Something went wrong on our side.",
     );
     expect(screen.getByText("Stubborn note")).toBeInTheDocument();
+  });
+});
+
+describe("note actions menu", () => {
+  const trigger = () => screen.getByRole("button", { name: "More actions" });
+  const items = () =>
+    screen.getAllByRole("menuitem").map((item) => item.textContent);
+
+  it("keeps Edit visible and puts the other actions in the menu", async () => {
+    fake.current.addNote("walden", "Plain note");
+    fake.current.addNote("walden", "Pinned note", 20);
+    const { user } = await openBook();
+    const pinned = (await screen.findByText("Pinned note")).closest("li")!;
+    const plain = screen.getByText("Plain note").closest("li")!;
+
+    expect(within(plain).getByRole("button", { name: "Edit" })).toBeVisible();
+    expect(
+      within(plain).queryByRole("button", { name: "Delete" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      within(plain).getByRole("button", { name: "More actions" }),
+    );
+    expect(items()).toEqual(["Pin to current time", "Delete"]);
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      within(pinned).getByRole("button", { name: "More actions" }),
+    );
+    expect(items()).toEqual(["Move pin to current time", "Unpin", "Delete"]);
+  });
+
+  it("works from the keyboard: arrows, Home, End, and Escape back to the button", async () => {
+    fake.current.addNote("walden", "Pinned note", 20);
+    const { user } = await openBook();
+    await screen.findByText("Pinned note");
+    expect(trigger()).toHaveAttribute("aria-haspopup", "menu");
+    expect(trigger()).toHaveAttribute("aria-expanded", "false");
+    expect(trigger()).toHaveAccessibleDescription("Pinned note");
+
+    act(() => trigger().focus());
+    await user.keyboard("{Enter}");
+    expect(trigger()).toHaveAttribute("aria-expanded", "true");
+    const menuItem = (name: string) => screen.getByRole("menuitem", { name });
+    expect(menuItem("Move pin to current time")).toHaveFocus();
+
+    await user.keyboard("{ArrowDown}");
+    expect(menuItem("Unpin")).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(menuItem("Delete")).toHaveFocus();
+    await user.keyboard("{ArrowDown}"); // wraps round
+    expect(menuItem("Move pin to current time")).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(menuItem("Delete")).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(menuItem("Move pin to current time")).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger()).toHaveFocus();
+    expect(trigger()).toHaveAttribute("aria-expanded", "false");
+
+    await user.keyboard("{ArrowUp}"); // opens on the last item
+    expect(menuItem("Delete")).toHaveFocus();
+  });
+
+  it("closes on Tab and on a click outside, without doing anything", async () => {
+    fake.current.addNote("walden", "Some note");
+    const { user } = await openBook();
+    await screen.findByText("Some note");
+
+    await user.click(trigger());
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await user.click(screen.getByRole("heading", { name: "My notes" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    await user.click(trigger());
+    await user.tab();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(fake.current.requests.filter((r) => r.method !== "GET")).toEqual([]);
   });
 });

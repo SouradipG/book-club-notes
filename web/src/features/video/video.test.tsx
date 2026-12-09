@@ -3,6 +3,7 @@ import { delay, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { errorJson, useFakeApi } from "../../test/fakeApi";
 import { controlVideo, hideTab, showTab } from "../../test/fakeVideo";
+import { chooseNoteAction } from "../../test/menu";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -227,9 +228,8 @@ describe("pins", () => {
     v.loadMetadata();
 
     v.seek(30);
-    await user.click(
-      await screen.findByRole("button", { name: "Pin to current time" }),
-    );
+    await screen.findByText("A thought");
+    await chooseNoteAction(user, "Pin to current time");
     expect(
       await screen.findByRole("button", { name: "Jump to 0:30" }),
     ).toBeInTheDocument();
@@ -238,14 +238,12 @@ describe("pins", () => {
     );
 
     v.seek(45);
-    await user.click(
-      screen.getByRole("button", { name: "Move pin to current time" }),
-    );
+    await chooseNoteAction(user, "Move pin to current time");
     expect(
       await screen.findByRole("button", { name: "Jump to 0:45" }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Unpin" }));
+    await chooseNoteAction(user, "Unpin");
     await waitFor(() =>
       expect(
         screen.queryByRole("button", { name: /Jump to/ }),
@@ -295,5 +293,100 @@ describe("pins", () => {
     await progressLoaded();
     await delay(50); // let the restore effect run
     expect(v.currentTime).toBe(10);
+  });
+});
+
+describe("pin timeline", () => {
+  const timeline = () => screen.getByRole("group", { name: "Pinned moments" });
+  const markers = () => within(timeline()).queryAllByRole("button");
+
+  it("shows a marker per pinned note once the video's length is known, in time order", async () => {
+    fake.current.addNote("walden", "Late moment", 75);
+    fake.current.addNote("walden", "Not pinned");
+    fake.current.addNote("walden", "Early moment", 15);
+    renderApp(BOOK_URL);
+    const v = await controlVideo(120);
+    await screen.findByText("Late moment");
+    await progressLoaded();
+
+    expect(markers()).toHaveLength(0); // positions need the video's length
+    expect(timeline()).toHaveTextContent(
+      "Markers appear once the video loads.",
+    );
+
+    v.loadMetadata();
+    await waitFor(() =>
+      expect(markers().map((m) => m.getAttribute("aria-label"))).toEqual([
+        "Pinned note at 0:15: Early moment",
+        "Pinned note at 1:15: Late moment",
+      ]),
+    );
+    // Placed along the bar in proportion to the video: 75 s of 120 s.
+    expect(markers()[1]!.querySelector(".timeline-dot")).toHaveAttribute(
+      "cx",
+      "62.5%",
+    );
+    expect(timeline()).toHaveTextContent("2 pinned moments");
+    expect(timeline()).toHaveTextContent("2:00");
+  });
+
+  it("jumps the video to a marker's time on click, Enter or Space", async () => {
+    fake.current.addNote("walden", "Early moment", 15);
+    fake.current.addNote("walden", "Late moment", 75);
+    const { user } = renderApp(BOOK_URL);
+    const v = await controlVideo(120);
+    await screen.findByText("Late moment");
+    await progressLoaded();
+    v.loadMetadata();
+    await waitFor(() => expect(markers()).toHaveLength(2));
+    const [early, late] = markers();
+
+    await user.click(late!);
+    expect(v.currentTime).toBe(75);
+
+    act(() => early!.focus());
+    await user.keyboard("{Enter}");
+    expect(v.currentTime).toBe(15);
+
+    v.seek(100);
+    act(() => late!.focus());
+    await user.keyboard(" ");
+    expect(v.currentTime).toBe(75);
+  });
+
+  it("is reachable with Tab, and each marker is named after its note", async () => {
+    fake.current.addNote("walden", "A".repeat(80), 30);
+    const { user } = renderApp(BOOK_URL);
+    const v = await controlVideo(120);
+    await progressLoaded();
+    v.loadMetadata();
+    const marker = await within(timeline()).findByRole("button");
+    // Long notes are shortened in the name.
+    expect(marker).toHaveAccessibleName(
+      `Pinned note at 0:30: ${"A".repeat(59)}…`,
+    );
+    act(() => v.video.focus());
+    await user.tab();
+    expect(marker).toHaveFocus();
+  });
+
+  it("adds a marker when a note is pinned, and explains the bar when nothing is", async () => {
+    fake.current.addNote("walden", "A thought");
+    const { user } = renderApp(BOOK_URL);
+    const v = await controlVideo(120);
+    await screen.findByText("A thought");
+    await progressLoaded();
+    v.loadMetadata();
+    expect(timeline()).toHaveTextContent(
+      "Pinned notes will show up here as markers.",
+    );
+
+    v.seek(60);
+    await chooseNoteAction(user, "Pin to current time");
+    await waitFor(() =>
+      expect(markers().map((m) => m.getAttribute("aria-label"))).toEqual([
+        "Pinned note at 1:00: A thought",
+      ]),
+    );
   });
 });

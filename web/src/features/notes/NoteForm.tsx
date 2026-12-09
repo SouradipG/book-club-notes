@@ -18,6 +18,8 @@ interface NoteFormProps {
   /** "" for a new note, the current text when editing. */
   initialText: string;
   label: string;
+  /** A hint inside the empty box (the label still names it). */
+  placeholder?: string;
   submitLabel: string;
   /** Must resolve only once the server has confirmed the save. */
   onSave: (input: SaveInput) => Promise<unknown>;
@@ -37,6 +39,7 @@ export function NoteForm({
   storageKey,
   initialText,
   label,
+  placeholder,
   submitLabel,
   onSave,
   onSaved,
@@ -87,12 +90,15 @@ export function NoteForm({
 
   return (
     <form className="note-form" onSubmit={handleSubmit} noValidate>
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className="form-label">
+        {label}
+      </label>
       {draft.restored && <p className="muted">Restored your unsaved text.</p>}
       <textarea
         id={id}
         value={draft.text}
         rows={4}
+        placeholder={placeholder}
         autoFocus={autoFocus}
         aria-describedby={save.isError ? `${counterId} ${errorId}` : counterId}
         aria-invalid={!validation.ok && validation.code === "NOTE_TOO_LONG"}
@@ -103,10 +109,11 @@ export function NoteForm({
       />
       <CharCounter id={counterId} result={validation} />
       {getVideoTime && (
-        <div className="checkbox-row">
+        <label className="checkbox-row pin-toggle">
           <input
             id={pinId}
             type="checkbox"
+            className="switch"
             checked={draft.pinnedAtSec !== null}
             disabled={save.isPending}
             onChange={(e) => {
@@ -116,12 +123,12 @@ export function NoteForm({
               if (save.isError) save.reset();
             }}
           />
-          <label htmlFor={pinId}>
+          <span className="pin-label">
             {draft.pinnedAtSec !== null
               ? `Pin to the video at ${formatVideoTime(draft.pinnedAtSec)}`
               : "Pin to the video's current time"}
-          </label>
-        </div>
+          </span>
+        </label>
       )}
       {save.isError && (
         <p id={errorId} role="alert" className="field-error">
@@ -129,7 +136,7 @@ export function NoteForm({
           again.
         </p>
       )}
-      <div className="actions">
+      <div className="actions form-actions">
         <button type="submit" className="primary" disabled={!canSubmit}>
           {save.isPending ? "Saving..." : submitLabel}
         </button>

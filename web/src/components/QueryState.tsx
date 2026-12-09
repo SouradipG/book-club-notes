@@ -33,16 +33,24 @@ interface QueryStateProps<T> {
   query: UseQueryResult<T>;
   /** What is loading, for the status message, e.g. "books". */
   label: string;
+  /** Placeholder shapes shown while loading (decorative). */
+  skeleton?: ReactNode;
   children: (data: T) => ReactNode;
 }
 
 /** The three states every loaded thing has: loading, error with retry, data. */
-export function QueryState<T>({ query, label, children }: QueryStateProps<T>) {
+export function QueryState<T>({
+  query,
+  label,
+  skeleton,
+  children,
+}: QueryStateProps<T>) {
   if (query.isPending) {
     return (
-      <p role="status" className="muted loading">
-        Loading {label}...
-      </p>
+      <div role="status" className="loading">
+        <span className="visually-hidden">Loading {label}...</span>
+        <div aria-hidden="true">{skeleton ?? <SkeletonLines lines={3} />}</div>
+      </div>
     );
   }
   if (query.isError) {
@@ -55,4 +63,15 @@ export function QueryState<T>({ query, label, children }: QueryStateProps<T>) {
     );
   }
   return <>{children(query.data)}</>;
+}
+
+/** Grey bars in the shape of text, shimmering unless reduced motion is on. */
+export function SkeletonLines({ lines }: { lines: number }) {
+  return (
+    <div className="skeleton-lines">
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} className="skeleton skeleton-line" />
+      ))}
+    </div>
+  );
 }

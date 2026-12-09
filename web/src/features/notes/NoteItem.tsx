@@ -4,6 +4,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { deleteNote, updateNote } from "../../api/notes";
 import { errorMessage } from "../../components/QueryState";
 import { clearDraft, draftKeys, loadDraft } from "../../lib/drafts";
+import {
+  EditIcon,
+  NoteIcon,
+  PinIcon,
+  PlayIcon,
+  TrashIcon,
+  UnpinIcon,
+} from "../../components/Icons";
+import { type MenuAction, MoreMenu } from "../../components/MoreMenu";
 import { formatDateTime, formatVideoTime } from "../../lib/format";
 import { usePlayer } from "../video/useVideoProgress";
 import { NoteForm } from "./NoteForm";
@@ -39,7 +48,17 @@ export function NoteItem({
   });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(editing);
+  const wasConfirming = useRef(false);
+
+  useEffect(() => {
+    // Asking to delete moves focus to the safe choice; backing out returns it
+    // to the note's Edit button.
+    if (confirmingDelete) keepButton.current?.focus();
+    else if (wasConfirming.current) editButton.current?.focus();
+    wasConfirming.current = confirmingDelete;
+  }, [confirmingDelete]);
 
   useEffect(() => {
     // Return focus to the Edit button when the editor closes.
@@ -77,7 +96,7 @@ export function NoteItem({
 
   if (editing) {
     return (
-      <li className="note">
+      <li className="note note-editing">
         <NoteForm
           storageKey={editKey}
           initialText={note.text}
@@ -104,92 +123,98 @@ export function NoteItem({
 
   const busy = remove.isPending || pin.isPending;
   const error = remove.error ?? pin.error;
+  const pinned = note.pinnedAtSec !== null;
+
+  const actions: MenuAction[] = [];
+  if (player) {
+    actions.push({
+      label: pinned ? "Move pin to current time" : "Pin to current time",
+      icon: <PinIcon size={18} />,
+      onSelect: () => pin.mutate(roundPin(player.getCurrentTime())),
+    });
+  }
+  if (pinned) {
+    actions.push({
+      label: "Unpin",
+      icon: <UnpinIcon size={18} />,
+      onSelect: () => pin.mutate(null),
+    });
+  }
+  actions.push({
+    label: "Delete",
+    icon: <TrashIcon size={18} />,
+    onSelect: () => setConfirmingDelete(true),
+    danger: true,
+  });
 
   return (
-    <li className="note">
-      {note.pinnedAtSec !== null && (
-        <button
-          type="button"
-          className="pin-jump"
-          onClick={() => player?.seekTo(note.pinnedAtSec ?? 0)}
-          disabled={!player}
-          aria-describedby={textId}
-        >
-          Jump to {formatVideoTime(note.pinnedAtSec)}
-        </button>
-      )}
-      <p id={textId} className="note-text">
-        {note.text}
-      </p>
-      <p className="muted small">
-        <time dateTime={note.createdAt}>{formatDateTime(note.createdAt)}</time>
-        {note.updatedAt !== note.createdAt && " (edited)"}
-      </p>
-      <div className="actions">
-        {confirmingDelete ? (
-          <>
-            <span>Delete this note?</span>
-            <button
-              type="button"
-              className="danger"
-              onClick={() => remove.mutate()}
-              disabled={busy}
-              aria-describedby={textId}
-            >
-              {remove.isPending ? "Deleting..." : "Yes, delete"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmingDelete(false)}
-              disabled={busy}
-            >
-              Keep it
-            </button>
-          </>
+    <li className="note" data-pinned={pinned}>
+      <div className="note-head">
+        {pinned ? (
+          <button
+            type="button"
+            className="time-chip"
+            onClick={() => player?.seekTo(note.pinnedAtSec ?? 0)}
+            disabled={!player}
+            aria-describedby={textId}
+          >
+            <PlayIcon size={14} />
+            <span className="visually-hidden">Jump to</span>{" "}
+            {formatVideoTime(note.pinnedAtSec ?? 0)}
+          </button>
         ) : (
-          <>
+          <span className="note-kind">
+            <NoteIcon size={16} />
+            Note
+          </span>
+        )}
+        {!confirmingDelete && (
+          <div className="note-tools">
             <button
               type="button"
               ref={editButton}
+              className="quiet"
               onClick={() => setEditing(true)}
               disabled={busy}
               aria-describedby={textId}
             >
+              <EditIcon size={16} />
               Edit
             </button>
-            {player && (
-              <button
-                type="button"
-                onClick={() => pin.mutate(roundPin(player.getCurrentTime()))}
-                disabled={busy}
-                aria-describedby={textId}
-              >
-                {note.pinnedAtSec === null
-                  ? "Pin to current time"
-                  : "Move pin to current time"}
-              </button>
-            )}
-            {note.pinnedAtSec !== null && (
-              <button
-                type="button"
-                onClick={() => pin.mutate(null)}
-                disabled={busy}
-                aria-describedby={textId}
-              >
-                Unpin
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setConfirmingDelete(true)}
-              disabled={busy}
-              aria-describedby={textId}
-            >
-              Delete
-            </button>
-          </>
+            <MoreMenu actions={actions} describedBy={textId} disabled={busy} />
+          </div>
         )}
       </div>
+      <p id={textId} className="note-text">
+        {note.text}
+      </p>
+      <p className="note-date">
+        <time dateTime={note.createdAt}>{formatDateTime(note.createdAt)}</time>
+        {note.updatedAt !== note.createdAt && " (edited)"}
+        {pin.isPending && " · Saving pin..."}
+      </p>
+      {confirmingDelete && (
+        <div className="confirm-row" role="group" aria-label="Confirm delete">
+          <span>Delete this note?</span>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => remove.mutate()}
+            disabled={busy}
+            aria-describedby={textId}
+          >
+            {remove.isPending ? "Deleting..." : "Yes, delete"}
+          </button>
+          <button
+            type="button"
+            ref={keepButton}
+            onClick={() => setConfirmingDelete(false)}
+            disabled={busy}
+          >
+            Keep it
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="field-error">
           {errorMessage(error)}
