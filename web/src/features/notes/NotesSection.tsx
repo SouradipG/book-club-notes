@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createNote, fetchNotes, noteKeys } from "../../api/notes";
 import { QueryState } from "../../components/QueryState";
 import { draftKeys } from "../../lib/drafts";
@@ -24,11 +24,24 @@ export function NotesSection({ bookId }: { bookId: string }) {
     () => queryClient.invalidateQueries({ queryKey: noteKeys.list(bookId) }),
     [queryClient, bookId],
   );
-  /** Clear, then set, so the same message twice is still announced. */
-  const announce = useCallback((message: string) => {
+  const pendingAnnouncement = useRef<number | undefined>(undefined);
+  /** Clears the status line, including a message that is about to appear. */
+  const clearAnnouncement = useCallback(() => {
+    window.clearTimeout(pendingAnnouncement.current);
     setAnnouncement("");
-    window.setTimeout(() => setAnnouncement(message), 50);
   }, []);
+  /** Clear, then set, so the same message twice is still announced. */
+  const announce = useCallback(
+    (message: string) => {
+      clearAnnouncement();
+      pendingAnnouncement.current = window.setTimeout(
+        () => setAnnouncement(message),
+        50,
+      );
+    },
+    [clearAnnouncement],
+  );
+  useEffect(() => () => window.clearTimeout(pendingAnnouncement.current), []);
 
   return (
     <section className="notes" aria-labelledby="notes-heading">
@@ -48,6 +61,7 @@ export function NotesSection({ bookId }: { bookId: string }) {
           await createNote(bookId, text, idempotencyKey, pinnedAtSec);
           await refresh();
         }}
+        onSaveStart={clearAnnouncement}
         onSaved={() => announce("Note saved.")}
         {...(player ? { getVideoTime: player.getCurrentTime } : {})}
       />
@@ -65,6 +79,7 @@ export function NotesSection({ bookId }: { bookId: string }) {
                   note={note}
                   refresh={refresh}
                   announce={announce}
+                  clearAnnouncement={clearAnnouncement}
                   onDeleted={() => headingRef.current?.focus()}
                 />
               ))}

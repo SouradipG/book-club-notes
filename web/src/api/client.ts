@@ -1,8 +1,17 @@
 import type { ErrorBody, ErrorCode } from "@bcn/shared";
 
-/** Server error codes, plus the two failures that never reach the server. */
+/** Server error codes, plus the failures that happen on the way to it. */
 export type ClientErrorCode =
-  ErrorCode | "NETWORK_ERROR" | "UNEXPECTED_RESPONSE";
+  ErrorCode | "NETWORK_ERROR" | "OFFLINE" | "TIMEOUT" | "UNEXPECTED_RESPONSE";
+
+/**
+ * How long a request may take, response body included, before it is aborted.
+ * Aborting matters as much as the message: the browser drops the request, so
+ * one stuck in a queue (bad signal, airplane mode) can't go out later behind
+ * the reader's back. A request the server did receive before the abort is
+ * covered by the Idempotency-Key: the retry gets the same note back.
+ */
+export const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Every failed API call becomes one of these, so the UI handles one shape. */
 export class ApiError extends Error {
@@ -43,18 +52,55 @@ export interface ApiRequest {
   signal?: AbortSignal;
   /** Let the request outlive the page (used when the tab is hidden or closed). */
   keepalive?: boolean;
+  /** Defaults to REQUEST_TIMEOUT_MS. */
+  timeoutMs?: number;
 }
+
+const isOffline = () =>
+  typeof navigator !== "undefined" && navigator.onLine === false;
+
+const offlineError = () =>
+  new ApiError(0, "OFFLINE", "You're offline. Check your connection.");
+
+const unexpected = (status: number) =>
+  new ApiError(
+    status,
+    "UNEXPECTED_RESPONSE",
+    `The server sent an unexpected response (${status}).`,
+  );
 
 /**
  * Same-origin JSON fetch. Resolves with the parsed body (undefined for 204);
- * rejects with an ApiError for HTTP errors, network failures and non-JSON
- * responses. Aborts (AbortError) are passed through untouched.
+ * rejects with an ApiError for HTTP errors, network failures, being offline,
+ * timeouts and non-JSON responses. A caller's own abort is passed through
+ * untouched.
  */
 export async function apiFetch<T>(
   path: string,
   request: ApiRequest = {},
 ): Promise<T> {
-  const { method = "GET", json, headers = {}, signal, keepalive } = request;
+  const {
+    method = "GET",
+    json,
+    headers = {},
+    signal,
+    keepalive,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  } = request;
+
+  // Fail at once instead of waiting for a request that can't go anywhere.
+  if (isOffline()) throw offlineError();
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const forwardAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener("abort", forwardAbort);
+
   const init: RequestInit = {
     method,
     headers: {
@@ -63,34 +109,43 @@ export async function apiFetch<T>(
       ...headers,
     },
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
-    ...(signal ? { signal } : {}),
+    signal: controller.signal,
     ...(keepalive ? { keepalive } : {}),
   };
 
-  let response: Response;
   try {
-    // Absolute URL so the same code works in the browser and in tests.
-    response = await fetch(new URL(path, window.location.origin), init);
+    return await send<T>(path, init);
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError(
-      0,
-      "NETWORK_ERROR",
-      "Can't reach the server. Check your connection and try again.",
-    );
+    if (timedOut) {
+      throw new ApiError(0, "TIMEOUT", "The server took too long to answer.");
+    }
+    if (signal?.aborted) throw err; // the caller cancelled: not a failure
+    if (err instanceof ApiError) throw err;
+    throw isOffline()
+      ? offlineError()
+      : new ApiError(
+          0,
+          "NETWORK_ERROR",
+          "Can't reach the server. Check your connection and try again.",
+        );
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", forwardAbort);
   }
+}
 
+/** The request itself. Any non-ApiError rejection is a network failure or abort. */
+async function send<T>(path: string, init: RequestInit): Promise<T> {
+  // Absolute URL so the same code works in the browser and in tests.
+  const response = await fetch(new URL(path, window.location.origin), init);
   if (response.status === 204) return undefined as T;
 
   let body: unknown;
   try {
-    body = await response.json();
-  } catch {
-    throw new ApiError(
-      response.status,
-      "UNEXPECTED_RESPONSE",
-      `The server sent an unexpected response (${response.status}).`,
-    );
+    body = await untilAborted(response.json(), init.signal);
+  } catch (err) {
+    if (init.signal?.aborted) throw err; // timed out while reading the body
+    throw unexpected(response.status);
   }
 
   if (!response.ok) {
@@ -98,11 +153,28 @@ export async function apiFetch<T>(
       const { code, message, field } = body.error;
       throw new ApiError(response.status, code, message, field ?? null);
     }
-    throw new ApiError(
-      response.status,
-      "UNEXPECTED_RESPONSE",
-      `The server sent an unexpected response (${response.status}).`,
-    );
+    throw unexpected(response.status);
   }
   return body as T;
+}
+
+/**
+ * Rejects as soon as the signal aborts. Browsers already fail a body read when
+ * its fetch is aborted, but not every fetch implementation does, so the
+ * timeout covers a body that stops arriving halfway everywhere.
+ */
+function untilAborted<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | null | undefined,
+): Promise<T> {
+  if (!signal) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () =>
+      reject(new DOMException("The request was aborted.", "AbortError"));
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }

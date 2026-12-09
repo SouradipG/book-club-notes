@@ -1,6 +1,6 @@
 import type { Book } from "@bcn/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { bookKeys, fetchBook } from "../api/books";
 import { ApiError } from "../api/client";
 import { QueryState } from "../components/QueryState";
@@ -11,11 +11,19 @@ import {
 } from "../features/video/useVideoProgress";
 import { VideoPlayer } from "../features/video/VideoPlayer";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
-import { CategoryTag } from "./BookListPage";
+import {
+  CATEGORY_LABELS,
+  CategoryTag,
+  filterFromState,
+  filterHref,
+} from "./BookListPage";
 import { NotFoundPage } from "./NotFoundPage";
 
 export function BookPage() {
   const { bookId = "" } = useParams();
+  // Back to the filter the reader came from (kept in history state, so it
+  // survives a refresh); a direct visit goes back to all books.
+  const fromFilter = filterFromState(useLocation().state);
   const book = useQuery({
     queryKey: bookKeys.detail(bookId),
     queryFn: ({ signal }) => fetchBook(bookId, signal),
@@ -33,8 +41,13 @@ export function BookPage() {
 
   return (
     <>
-      <p>
-        <Link to="/">Back to all books</Link>
+      <p className="back-row">
+        <Link to={filterHref(fromFilter)} className="back-link">
+          <span aria-hidden="true">&larr;</span>{" "}
+          {fromFilter === "all"
+            ? "Back to all books"
+            : `Back to ${CATEGORY_LABELS[fromFilter]} books`}
+        </Link>
       </p>
       {/* Keyed by book: switching books starts with fresh video, note state and drafts. */}
       <QueryState query={book} label="book">
@@ -52,10 +65,11 @@ function BookDetail({ book }: { book: Book }) {
       <article>
         <header className="book-header">
           <h1>{book.title}</h1>
-          <p className="muted">
-            {book.author} <CategoryTag category={book.category} />
+          <p className="book-byline">
+            <span className="muted">{book.author}</span>
+            <CategoryTag category={book.category} />
           </p>
-          <p>{book.description}</p>
+          <p className="book-description">{book.description}</p>
         </header>
         <div className="book-layout">
           <VideoPlayer

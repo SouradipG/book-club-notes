@@ -3,6 +3,7 @@ import {
   MAX_NOTE_CHARS,
   MAX_NOTE_UTF16_LENGTH,
   countNoteChars,
+  hasVisibleText,
   normalizeNoteText,
   validateNoteText,
 } from "./noteText";
@@ -29,6 +30,44 @@ describe("empty text", () => {
       code: "NOTE_EMPTY",
       length: 0,
     });
+  });
+});
+
+describe("text with no visible characters", () => {
+  it.each([
+    ["zero-width spaces", "\u{200B}\u{200B}\u{200B}", 3],
+    ["a zero-width joiner and non-joiner", "\u{200D}\u{200C}", 1],
+    ["a word joiner and BOM (trim removes the BOM)", "\u{2060}\u{FEFF}", 1],
+    ["direction marks", "\u{200E}\u{200F}", 2],
+    ["a soft hyphen", "\u{AD}", 1],
+    ["Hangul fillers", "\u{3164}\u{115F}", 2],
+    ["the braille blank", "\u{2800}", 1],
+    ["a variation selector on its own", "\u{FE0F}", 1],
+    ["invisible characters between spaces", "  \u{200B} \u{2060}  ", 3],
+  ])("rejects %s as NOTE_EMPTY", (_label, input, length) => {
+    expect(validateNoteText(input)).toEqual({
+      ok: false,
+      code: "NOTE_EMPTY",
+      length,
+    });
+  });
+
+  it.each([
+    ["a letter among zero-width spaces", "\u{200B}a\u{200B}"],
+    ["a ZWJ emoji (made partly of joiners)", FAMILY],
+    ["an emoji with a variation selector", "\u{2764}\u{FE0F}"],
+    ["a flag", FLAG_INDIA],
+    ["a decomposed accented letter", E_ACUTE_DECOMPOSED],
+    ["punctuation only", "."],
+    ["a CJK character", "\u{4E2D}"],
+  ])("accepts %s", (_label, input) => {
+    expect(validateNoteText(input).ok).toBe(true);
+    expect(hasVisibleText(input)).toBe(true);
+  });
+
+  it("keeps invisible characters inside real text as they are", () => {
+    const text = "a\u{200B}b";
+    expect(validateNoteText(text)).toEqual({ ok: true, text, length: 3 });
   });
 });
 

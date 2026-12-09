@@ -71,6 +71,8 @@ describe("POST /api/books/:bookId/notes", () => {
       ["null text", { text: null }],
       ["an empty string", { text: "" }],
       ["only whitespace", { text: " \n\t " }],
+      ["only zero-width spaces", { text: "\u{200B}\u{200B}\u{200B}" }],
+      ["only invisible characters and spaces", { text: " \u{2060} \u{3164} " }],
     ])("rejects %s with 400 NOTE_EMPTY", async (_label, body) => {
       const res = await post(body);
       expect(res.status).toBe(400);

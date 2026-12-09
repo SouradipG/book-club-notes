@@ -214,6 +214,44 @@ describe("PUT /api/books/:bookId/progress", () => {
       );
     });
 
+    describe("a clientTs ahead of the server clock", () => {
+      const NOW = new Date("2026-12-09T10:00:00.000Z");
+      const LIMIT_MS = 5 * 60 * 1000;
+      const putAt = (clientTs: number) =>
+        request(ctx.makeApp({ now: () => NOW }))
+          .put(PROGRESS)
+          .send({ positionSec: 12, clientTs });
+
+      it("accepts a clientTs exactly 5 minutes ahead", async () => {
+        const res = await putAt(NOW.getTime() + LIMIT_MS);
+        expect(res.status).toBe(200);
+        expect(res.body.applied).toBe(true);
+      });
+
+      it("rejects a clientTs 1 ms more than 5 minutes ahead, and stores nothing", async () => {
+        const res = await putAt(NOW.getTime() + LIMIT_MS + 1);
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual(
+          errorBody(
+            "VALIDATION_ERROR",
+            "clientTs can't be more than 5 minutes ahead of the server clock.",
+            "clientTs",
+          ),
+        );
+        expect(await progressCollection(ctx.db).countDocuments()).toBe(0);
+      });
+
+      it("rejects the largest safe integer, so one bad save can't freeze the position", async () => {
+        const res = await putAt(Number.MAX_SAFE_INTEGER);
+        expect(res.status).toBe(400);
+        const next = await putAt(NOW.getTime());
+        expect(next.body).toMatchObject({
+          progress: { positionSec: 12 },
+          applied: true,
+        });
+      });
+    });
+
     it("returns 404 BOOK_NOT_FOUND for an unknown book", async () => {
       const res = await put(
         { positionSec: 1, clientTs: 1 },

@@ -13,11 +13,14 @@ export function NotFoundPage({
   useDocumentTitle(title);
   return (
     <section className="not-found">
-      <h1>{title}</h1>
-      <p>{message}</p>
-      <p>
-        <Link to="/">Back to all books</Link>
+      <p className="not-found-code" aria-hidden="true">
+        404
       </p>
+      <h1>{title}</h1>
+      <p className="muted">{message}</p>
+      <Link to="/" className="button-link primary">
+        Back to all books
+      </Link>
     </section>
   );
 }

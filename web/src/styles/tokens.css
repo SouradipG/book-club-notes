@@ -1,0 +1,113 @@
+/*
+ * Design tokens: every colour, radius, shadow and font in the UI comes from
+ * here, so the light and dark themes are just two sets of values.
+ *
+ * Theme selection:
+ *  - no data-theme on <html>: follow the system setting (prefers-color-scheme)
+ *  - data-theme="light" | "dark": the reader's saved choice, which wins
+ * The dark values appear twice (system dark, chosen dark) because a media
+ * query and an attribute selector can't share one rule.
+ *
+ * Contrast (WCAG AA), worst case over each theme's backgrounds:
+ * body text 12.3:1, muted text 5.7:1, accent, danger and tag text 5.5:1,
+ * button text on accent/danger 6.5:1, input borders and focus ring 3.2:1.
+ */
+
+:root {
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-serif:
+    "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --duration: 150ms;
+}
+
+/* Light (default) */
+:root {
+  color-scheme: light;
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --surface-2: #f0efea;
+  --text: #1c1d21;
+  --text-muted: #595d66;
+  --border: #e3e1da;
+  --border-strong: #7d828b;
+  --accent: #3f4bc4;
+  --accent-hover: #343fae;
+  --accent-text: #ffffff;
+  --accent-soft: #ecedfb;
+  --danger: #b42318;
+  --danger-hover: #9a1d14;
+  --danger-text: #ffffff;
+  --danger-soft: #fdeceb;
+  --fiction: #8a3f8f;
+  --fiction-soft: #f6eaf6;
+  --nonfiction: #2f6a4f;
+  --nonfiction-soft: #e6f2ec;
+  --shadow-sm: 0 1px 2px rgb(28 29 33 / 6%);
+  --shadow-md: 0 4px 16px rgb(28 29 33 / 8%), 0 1px 3px rgb(28 29 33 / 6%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111318;
+    --surface: #1a1d24;
+    --surface-2: #232731;
+    --text: #e8e9ed;
+    --text-muted: #a3a8b3;
+    --border: #2d313c;
+    --border-strong: #6f7684;
+    --accent: #9aa5ff;
+    --accent-hover: #b3bbff;
+    --accent-text: #111318;
+    --accent-soft: #262b45;
+    --danger: #ff8f84;
+    --danger-hover: #ffaaa1;
+    --danger-text: #111318;
+    --danger-soft: #3a2224;
+    --fiction: #e3a6e7;
+    --fiction-soft: #3a2739;
+    --nonfiction: #8fd4b0;
+    --nonfiction-soft: #1f3529;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+    --shadow-md: 0 4px 16px rgb(0 0 0 / 35%), 0 1px 3px rgb(0 0 0 / 30%);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111318;
+  --surface: #1a1d24;
+  --surface-2: #232731;
+  --text: #e8e9ed;
+  --text-muted: #a3a8b3;
+  --border: #2d313c;
+  --border-strong: #6f7684;
+  --accent: #9aa5ff;
+  --accent-hover: #b3bbff;
+  --accent-text: #111318;
+  --accent-soft: #262b45;
+  --danger: #ff8f84;
+  --danger-hover: #ffaaa1;
+  --danger-text: #111318;
+  --danger-soft: #3a2224;
+  --fiction: #e3a6e7;
+  --fiction-soft: #3a2739;
+  --nonfiction: #8fd4b0;
+  --nonfiction-soft: #1f3529;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-md: 0 4px 16px rgb(0 0 0 / 35%), 0 1px 3px rgb(0 0 0 / 30%);
+}

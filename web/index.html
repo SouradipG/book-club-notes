@@ -9,6 +9,10 @@
     />
     <link rel="icon" href="data:," />
     <title>Book Club Notes</title>
+    <!-- Blocking on purpose, before the styles apply: sets a saved light/dark
+         choice before the first paint, so there's no flash. A file, not inline,
+         because the CSP allows no inline scripts. -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

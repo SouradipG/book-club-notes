@@ -1,12 +1,18 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { REQUEST_TIMEOUT_MS } from "../../api/client";
 import { draftKeys, loadDraft } from "../../lib/drafts";
 import { errorJson, useFakeApi } from "../../test/fakeApi";
+import { setBrowserOnline, useBrowserOnline } from "../../test/network";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
 const fake = useFakeApi();
+useBrowserOnline();
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const BOOK_URL = "/books/walden";
 const NEW_DRAFT = draftKeys.newNote("walden");
@@ -171,6 +177,17 @@ describe("adding a note", () => {
       expect(addButton()).toBeEnabled();
     });
 
+    it("blocks saving text with no visible characters, and says why", async () => {
+      const { user } = await openBook();
+      await user.type(newNoteBox(), "\u{200B}\u{200B}");
+      expect(addButton()).toBeDisabled();
+      expect(
+        screen.getByText("2 / 2,000 characters, nothing visible to save"),
+      ).toBeInTheDocument();
+      await user.type(newNoteBox(), "a");
+      expect(addButton()).toBeEnabled();
+    });
+
     it("blocks saving empty or whitespace-only text", async () => {
       const { user } = await openBook();
       expect(addButton()).toBeDisabled();
@@ -178,6 +195,116 @@ describe("adding a note", () => {
       expect(addButton()).toBeDisabled();
       expect(screen.getByText("0 / 2,000 characters")).toBeInTheDocument();
     });
+  });
+});
+
+describe("saving offline or on a bad connection", () => {
+  const hangingSave = (onRequest?: (request: Request) => Promise<void>) =>
+    http.post("/api/books/walden/notes", async ({ request }) => {
+      await onRequest?.(request);
+      await delay("infinite");
+      return undefined;
+    });
+
+  it("fails straight away when offline, keeps the text, and never saves later on its own", async () => {
+    const { user } = await openBook();
+    await user.type(newNoteBox(), "Written on a plane");
+    setBrowserOnline(false);
+    await user.click(addButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You're offline. Check your connection. Your text has been kept, so you can try again.",
+    );
+    expect(addButton()).toHaveTextContent("Add note");
+    expect(addButton()).toBeEnabled();
+    expect(newNoteBox()).toHaveValue("Written on a plane");
+    expect(loadDraft(NEW_DRAFT)?.text).toBe("Written on a plane");
+    expect(fake.current.requestsTo("POST", "/notes")).toHaveLength(0);
+
+    // Back online: nothing is sent until the reader asks.
+    setBrowserOnline(true);
+    await delay(300);
+    expect(fake.current.requestsTo("POST", "/notes")).toHaveLength(0);
+
+    await user.click(addButton());
+    expect(
+      await screen.findByText("Written on a plane", { selector: ".note-text" }),
+    ).toBeInTheDocument();
+    expect(fake.current.notes).toHaveLength(1);
+  });
+
+  it("gives up after the timeout, keeps the text, and aborts the request", async () => {
+    let signal: AbortSignal | undefined;
+    server.use(
+      hangingSave(async (request) => {
+        signal = request.signal;
+      }),
+    );
+    const { user } = await openBook();
+    await user.type(newNoteBox(), "Slow network");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await user.click(addButton());
+    expect(addButton()).toHaveTextContent("Saving...");
+
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 100);
+    expect(addButton()).toHaveTextContent("Saving...");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server took too long to answer. Your text has been kept, so you can try again.",
+    );
+    expect(newNoteBox()).toHaveValue("Slow network");
+    expect(signal?.aborted).toBe(true); // the browser drops it: no late save
+    expect(fake.current.notes).toHaveLength(0);
+  });
+
+  it("reuses the same key on retry, so a timed-out save that did reach the server isn't duplicated", async () => {
+    const keys: (string | null)[] = [];
+    server.use(
+      http.post("/api/books/walden/notes", async ({ request }) => {
+        const key = request.headers.get("Idempotency-Key");
+        keys.push(key);
+        if (keys.length > 1) return undefined; // the retry reaches the fake API
+        // The server stores the note, then the response never arrives.
+        const { text } = (await request.clone().json()) as { text: string };
+        fake.current.create("walden", text, key ?? undefined);
+        await delay("infinite");
+        return undefined;
+      }),
+    );
+    const { user } = await openBook();
+    await user.type(newNoteBox(), "Exactly once");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await user.click(addButton());
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 100);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server took too long to answer.",
+    );
+    vi.useRealTimers();
+
+    await user.click(addButton());
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Note saved."),
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]); // same key on retry
+    expect(fake.current.notes).toHaveLength(1); // no duplicate
+    expect(noteTexts()).toEqual(["Exactly once"]);
+  });
+
+  it("clears the previous status message as soon as a new save starts", async () => {
+    const { user } = await openBook();
+    await user.type(newNoteBox(), "First");
+    await user.click(addButton());
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Note saved."),
+    );
+
+    server.use(hangingSave());
+    await user.type(newNoteBox(), "Second");
+    await user.click(addButton());
+    expect(addButton()).toHaveTextContent("Saving...");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });
 

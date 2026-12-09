@@ -18,10 +18,21 @@ export function createQueryClient(
           retry && isTransient(error) && failureCount < 2,
         refetchOnWindowFocus: false,
         staleTime: 30_000,
+        // See mutations below. Offline, a load fails with "You're offline"
+        // and a Try again button instead of showing "Loading..." forever.
+        networkMode: "always",
       },
-      // Saves are never retried automatically: the user retries, and the
-      // Idempotency-Key makes that safe.
-      mutations: { retry: false },
+      mutations: {
+        // Saves are never retried automatically: the user retries, and the
+        // Idempotency-Key makes that safe.
+        retry: false,
+        // TanStack's default ("online") PAUSES a mutation while the browser
+        // reports offline and replays it when the connection returns: the
+        // save sat on "Saving..." and then went through on its own. "always"
+        // runs it now, so apiFetch fails fast with OFFLINE and nothing is
+        // saved later without the reader asking.
+        networkMode: "always",
+      },
     },
   });
 }

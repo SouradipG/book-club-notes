@@ -1,267 +1,509 @@
 /*
- * Minimal, readable base styles. Phase 3 adds design tokens and the light/dark
- * theme; this only makes the app usable and accessible on phone and desktop.
+ * Layout and components. Colours, radii and fonts come from tokens.css, so
+ * both themes share every rule here.
  */
+@import "./tokens.css";
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
-  line-height: 1.5;
-  color: #1f2328;
-  background: #fff;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
 }
 
 main {
-  max-width: 64rem;
+  max-width: 68rem;
   margin: 0 auto;
-  padding: 1rem;
-}
-
-/* Keep prose at a readable line length even on wide screens. */
-.book-header,
-.not-found {
-  max-width: 42rem;
+  padding: var(--space-5) var(--space-4) var(--space-6);
 }
 
 main:focus {
   outline: none;
 }
 
-h1 {
-  font-size: 1.75rem;
+h1,
+h2 {
   line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+  font-weight: 700;
+}
+
+h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.25rem;
+}
+
+p {
+  margin: 0 0 var(--space-3);
 }
 
 a {
-  color: #0b57d0;
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  color: var(--accent-hover);
 }
 
 /* Visible focus for keyboard users, never removed. */
 :focus-visible {
-  outline: 3px solid #0b57d0;
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 
-.skip-link {
-  position: absolute;
-  left: 0.5rem;
-  top: -3rem;
-  padding: 0.5rem 1rem;
-  background: #fff;
-}
-
-.skip-link:focus {
-  top: 0.5rem;
-}
-
-.site-header {
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid #d0d7de;
-}
-
-.site-title {
-  font-weight: 700;
-  text-decoration: none;
-  color: inherit;
-}
-
-/* Tap targets of at least 44px. */
-button,
-.filter a {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0.5rem 1rem;
-  font: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-.filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0;
-  list-style: none;
-}
-
-.filter a {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid #d0d7de;
-  border-radius: 999px;
-  text-decoration: none;
-}
-
-.filter a[aria-current="page"] {
-  background: #0b57d0;
-  border-color: #0b57d0;
-  color: #fff;
-}
-
-.book-list,
-.note-list {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0;
-  list-style: none;
-}
-
-.book-card {
-  display: grid;
-  gap: 0.25rem;
-  padding: 1rem;
-  border: 1px solid #d0d7de;
-  border-radius: 8px;
-  text-decoration: none;
-  color: inherit;
-}
-
-.book-title {
-  font-weight: 600;
-  color: #0b57d0;
-}
-
-.tag {
-  justify-self: start;
-  padding: 0 0.5rem;
-  border-radius: 999px;
-  background: #eef1f4;
-  font-size: 0.875rem;
-}
-
 .muted {
-  color: #57606a;
+  color: var(--text-muted);
 }
 
 .small {
   font-size: 0.875rem;
 }
 
-.note {
-  padding: 0.75rem 1rem;
-  border: 1px solid #d0d7de;
-  border-radius: 8px;
+/* ---------- Header ---------- */
+
+.skip-link {
+  position: absolute;
+  z-index: 10;
+  left: var(--space-2);
+  top: -4rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 
-.note-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.skip-link:focus {
+  top: var(--space-2);
 }
 
-.pin {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
-.note-form {
-  display: grid;
-  gap: 0.5rem;
-  margin-bottom: 1.5rem;
+.site-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4);
 }
 
-.note-form label {
-  font-weight: 600;
+.site-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--text);
 }
 
-textarea {
-  width: 100%;
-  padding: 0.5rem;
+.site-title:hover {
+  color: var(--text);
+}
+
+.site-mark {
+  color: var(--accent);
+}
+
+/* ---------- Buttons ---------- */
+
+/* Every button gets the base look; .primary and .danger change its colour.
+   Tap targets are at least 44px. */
+button,
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  min-width: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
-  border: 1px solid #8c959f;
-  border-radius: 6px;
-  resize: vertical;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration),
+    border-color var(--duration),
+    color var(--duration),
+    box-shadow var(--duration);
 }
 
-.counter {
+button:hover:not(:disabled),
+.button-link:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button.primary,
+.button-link.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+button.primary:hover:not(:disabled),
+.button-link.primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--accent-text);
+}
+
+button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--danger-text);
+}
+
+button.danger:hover:not(:disabled) {
+  border-color: var(--danger-hover);
+  background: var(--danger-hover);
+  color: var(--danger-text);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.icon-button {
+  padding: 0;
+  border-color: var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+}
+
+.icon-button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* ---------- Book list ---------- */
+
+.page-intro {
+  max-width: 42rem;
+  margin-bottom: var(--space-5);
+}
+
+/* Category filter: a segmented control. */
+.filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  list-style: none;
+}
+
+.filter a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.filter a:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.filter a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.book-list,
+.note-list {
+  display: grid;
+  gap: var(--space-3);
   margin: 0;
-  font-size: 0.875rem;
-  color: #57606a;
+  padding: 0;
+  list-style: none;
 }
 
-.counter-over,
-.field-error {
-  color: #b42318;
+@media (min-width: 40rem) {
+  .book-list {
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    gap: var(--space-4);
+  }
 }
 
-.field-error {
-  margin: 0;
+.book-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  height: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color var(--duration),
+    box-shadow var(--duration),
+    transform var(--duration);
 }
 
-.actions {
+.book-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .book-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* A decorative "spine" with the title's first letter. */
+.book-monogram {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.25rem;
+  height: 4.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.book-card-body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.book-title {
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.tag {
+  justify-self: start;
+  padding: 0.1rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.tag-fiction {
+  background: var(--fiction-soft);
+  color: var(--fiction);
+}
+
+.tag-nonfiction {
+  background: var(--nonfiction-soft);
+  color: var(--nonfiction);
+}
+
+/* ---------- Book page ---------- */
+
+.back-row {
+  margin-bottom: var(--space-4);
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.book-header {
+  max-width: 42rem;
+  margin-bottom: var(--space-5);
+}
+
+.book-byline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
-.danger {
-  color: #b42318;
+.book-description {
+  font-size: 1.0625rem;
 }
 
-.error-box {
-  padding: 0.75rem 1rem;
-  border: 1px solid #b42318;
-  border-radius: 8px;
-}
+/* Stacked on phones; video beside the notes on wide screens, staying in view
+   while the notes scroll. */
+@media (min-width: 60rem) {
+  .book-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
 
-.status-line {
-  min-height: 1.5em;
-  margin: 0;
-}
-
-/* Book list: one column on phones, a grid when there's room. */
-@media (min-width: 40rem) {
-  .book-list {
-    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  .video-panel {
+    position: sticky;
+    top: 5rem; /* below the sticky header */
   }
 }
 
 /* Video: fills its column and keeps a 16:9 box, so nothing jumps while it loads. */
 .video-panel {
-  margin: 0 0 1.5rem;
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
 }
 
 .video-panel video {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
+  border-radius: var(--radius-lg);
   background: #000;
-  border-radius: 8px;
+  box-shadow: var(--shadow-md);
 }
 
-/* Book page: stacked on phones; video beside the notes on wide screens,
-   staying in view while the notes scroll. */
-@media (min-width: 60rem) {
-  .book-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: 2rem;
-    align-items: start;
-  }
+.video-panel p {
+  margin: 0;
+}
 
-  .video-panel {
-    position: sticky;
-    top: 1rem;
+/* ---------- Notes ---------- */
+
+.notes {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (min-width: 40rem) {
+  .notes {
+    padding: var(--space-5);
   }
+}
+
+.notes h2:focus {
+  outline: none;
+}
+
+.status-line {
+  min-height: 1.5em;
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.note-form {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+}
+
+.note-form label {
+  font-weight: 600;
+}
+
+.note-form p {
+  margin: 0;
+}
+
+textarea {
+  width: 100%;
+  min-height: 6.5rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+textarea:focus-visible {
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+
+textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.counter {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.counter-over,
+.field-error {
+  color: var(--danger);
+}
+
+.field-error {
+  margin: 0;
 }
 
 .checkbox-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   min-height: 44px;
 }
 
@@ -269,25 +511,121 @@ textarea {
   width: 1.25rem;
   height: 1.25rem;
   margin: 0;
+  accent-color: var(--accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.note {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.note p {
+  margin: 0;
+}
+
+.note .note-form {
+  margin: 0;
+}
+
+.note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Smaller buttons inside a note, still 44px tall on touch screens. */
+.note .actions button {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  font-size: 0.875rem;
 }
 
 .pin-jump {
+  justify-self: start;
   min-height: 36px;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid #0b57d0;
-  border-radius: 999px;
-  background: #eef4ff;
-  color: #0b57d0;
-  font-weight: 600;
+  padding: var(--space-1) var(--space-3);
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.875rem;
+}
+
+.pin-jump:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 @media (pointer: coarse) {
+  .note .actions button,
   .pin-jump {
     min-height: 44px;
   }
 }
 
-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+/* ---------- States ---------- */
+
+.loading {
+  padding: var(--space-4) 0;
+}
+
+.error-box {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+}
+
+.error-box p {
+  margin: 0;
+}
+
+/* ---------- Not found ---------- */
+
+.not-found {
+  display: grid;
+  justify-items: center;
+  max-width: 32rem;
+  margin: var(--space-6) auto;
+  padding: var(--space-6) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: center;
+}
+
+.not-found-code {
+  margin: 0;
+  color: var(--accent);
+  font-family: var(--font-serif);
+  font-size: clamp(3.5rem, 3rem + 4vw, 5rem);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.not-found .button-link {
+  margin-top: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
 }

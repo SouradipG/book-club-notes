@@ -22,6 +22,8 @@ interface NoteFormProps {
   /** Must resolve only once the server has confirmed the save. */
   onSave: (input: SaveInput) => Promise<unknown>;
   onSaved: () => void;
+  /** Called as a save starts, e.g. to clear an old "Note saved." message. */
+  onSaveStart?: () => void;
   onCancel?: () => void;
   /** Offer "pin to the video's current time" (new notes only). */
   getVideoTime?: () => number;
@@ -38,6 +40,7 @@ export function NoteForm({
   submitLabel,
   onSave,
   onSaved,
+  onSaveStart,
   onCancel,
   getVideoTime,
   autoFocus = false,
@@ -60,6 +63,7 @@ export function NoteForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!canSubmit) return;
+    onSaveStart?.();
     try {
       // Same key (and same pin time) for every retry of this draft, so a save
       // that actually succeeded but whose response was lost is never duplicated.
@@ -126,7 +130,7 @@ export function NoteForm({
         </p>
       )}
       <div className="actions">
-        <button type="submit" disabled={!canSubmit}>
+        <button type="submit" className="primary" disabled={!canSubmit}>
           {save.isPending ? "Saving..." : submitLabel}
         </button>
         {onCancel && (

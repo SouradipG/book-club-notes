@@ -56,20 +56,20 @@ curl.exe http://localhost:3000/api/books/walden/notes
 
 All responses are JSON. All reader data (notes, progress) is stored with the reader's id. That id is set by one middleware (`readerContext`) for the single demo reader, never taken from the request.
 
-| Method | Path                                           | Body / notes                                                                                    |
-| ------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| GET    | `/api/health`                                  | `{ status: "ok" }`, or 503 if the DB is down                                                    |
-| GET    | `/api/books?category=all\|fiction\|nonfiction` | `{ books }`, sorted by title                                                                    |
-| GET    | `/api/books/:bookId`                           | `{ book }`. An unknown or malformed id returns 404 `BOOK_NOT_FOUND`                             |
-| GET    | `/api/books/:bookId/notes`                     | `{ notes }`: pinned first in video order, then newest first                                     |
-| POST   | `/api/books/:bookId/notes`                     | `{ text, pinnedAtSec? }`. Returns 201 `{ note }`. Optional `Idempotency-Key` header (see below) |
-| PATCH  | `/api/books/:bookId/notes/:noteId`             | `{ text?, pinnedAtSec? }`; `pinnedAtSec: null` unpins. A malformed note id returns 400          |
-| DELETE | `/api/books/:bookId/notes/:noteId`             | 204, or 404 if the note doesn't exist                                                           |
-| GET    | `/api/books/:bookId/progress`                  | `{ progress: { positionSec, updatedAt } }`. Returns 0 and `null` before anything is saved       |
-| PUT    | `/api/books/:bookId/progress`                  | `{ positionSec, clientTs }`. Saves older than the stored one are ignored (`applied: false`)     |
-| GET    | `/videos/intro.mp4`                            | The intro video, with Range support for seeking                                                 |
+| Method | Path                                           | Body / notes                                                                                           |
+| ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| GET    | `/api/health`                                  | `{ status: "ok" }`, or 503 if the DB is down                                                           |
+| GET    | `/api/books?category=all\|fiction\|nonfiction` | `{ books }`, sorted by title                                                                           |
+| GET    | `/api/books/:bookId`                           | `{ book }`. An unknown or malformed id returns 404 `BOOK_NOT_FOUND`                                    |
+| GET    | `/api/books/:bookId/notes`                     | `{ notes }`: pinned first in video order, then newest first                                            |
+| POST   | `/api/books/:bookId/notes`                     | `{ text, pinnedAtSec? }`. Returns 201 `{ note }`. Optional `Idempotency-Key` header (see below)        |
+| PATCH  | `/api/books/:bookId/notes/:noteId`             | `{ text?, pinnedAtSec? }`; `pinnedAtSec: null` unpins. A malformed note id returns 400                 |
+| DELETE | `/api/books/:bookId/notes/:noteId`             | 204, or 404 if the note doesn't exist                                                                  |
+| GET    | `/api/books/:bookId/progress`                  | `{ progress: { positionSec, updatedAt } }`. Returns 0 and `null` before anything is saved              |
+| PUT    | `/api/books/:bookId/progress`                  | `{ positionSec, clientTs }`. Saves older than the stored one are ignored (`applied: false`). See below |
+| GET    | `/videos/intro.mp4`                            | The intro video, with Range support for seeking                                                        |
 
-**Note text rules:** text is trimmed and Unicode-normalised. Empty or missing text returns `NOTE_EMPTY`. The limit is 2,000 characters as a person sees them (an emoji counts as one); over that returns `NOTE_TOO_LONG`.
+**Note text rules:** text is trimmed and Unicode-normalised. Empty or missing text, or text with no visible character (only spaces, zero-width spaces, joiners and similar), returns `NOTE_EMPTY`. The limit is 2,000 characters as a person sees them (an emoji counts as one); over that returns `NOTE_TOO_LONG`.
 
 **Idempotent creates:** if a create request is retried with the same `Idempotency-Key`, the API returns the original note (200, `Idempotent-Replayed: true`) instead of creating a duplicate. Reusing a key for different content returns 409 `IDEMPOTENCY_KEY_REUSED`. A unique index enforces this, so it holds even when retries arrive at the same moment.
 
@@ -82,10 +82,23 @@ Every error has the shape `{ "error": { "code", "message", "field" } }`. The cod
 - **Rate limits** per client IP, counted per minute: 300 API requests and 120 writes.
 - **Strict input validation:** unknown fields are rejected and inputs are type-checked before any query, so request values can't become MongoDB operators.
 
+### Saving on a bad connection
+
+- **Offline:** when the browser reports it's offline, a save fails at once with "You're offline", and the text stays in the box and in the stored draft. Nothing is sent when the connection comes back unless the reader saves again. TanStack Query is set to `networkMode: "always"`. Its default pauses a save while offline and replays it on reconnect, which made a save hang on "Saving..." and then go through by itself.
+- **Timeout:** every request is aborted after 10 seconds (`REQUEST_TIMEOUT_MS`), with the message "The server took too long to answer." Aborting means the browser drops the request, so a stuck request can't be sent later. A retry reuses the same idempotency key, so a save that did reach the server isn't duplicated.
+- **Status line:** the old "Note saved." message clears as soon as a new save, edit, pin or delete starts.
+
+### Theme and design
+
+- **Tokens:** colours, radii, spacing and fonts are CSS custom properties in `web/src/styles/tokens.css`. The light and dark themes are two sets of values.
+- **Choosing a theme:** the theme follows the system setting until the reader uses the toggle in the header. The choice is saved in `localStorage` and wins from then on.
+- **No flash, strict CSP:** `web/public/theme-init.js` applies a saved choice before the first paint. It's a blocking `<script src>` in `<head>`, not an inline script, so the CSP stays `script-src 'self'`.
+- **Back link:** the book page's back link returns to the filter the reader came from (`Back to Fiction books`). The filter is carried in router history state, so it survives a refresh. A direct visit goes back to all books.
+
 ### Video position and pins
 
 - **Restoring:** the saved position is restored once the video's metadata has loaded; seeking earlier is ignored by some browsers. **Nothing is saved before that restore**, so opening the page can never overwrite your place with 0.
-- **Saving:** every 5 s while playing, on pause, seek and end, and when the tab is hidden or closed (`fetch` with `keepalive`) or you leave the page. Each save carries an increasing `clientTs`, so a late save can't move the position backwards.
+- **Saving:** every 5 s while playing, on pause, seek and end, and when the tab is hidden or closed (`fetch` with `keepalive`) or you leave the page. Each save carries an increasing `clientTs`, so a late save can't move the position backwards. The server rejects a `clientTs` more than 5 minutes ahead of its own clock (400 `VALIDATION_ERROR`). Every visitor shares one demo reader, so otherwise one far-future save, or a phone with a wrong clock, would freeze that book's position for everyone.
 - **Finishing:** a video stopped within 1.5 s of its end starts again from the beginning next time.
 - **Pins:** a note can be pinned to the current time when it's written, or later ("Pin to current time" / "Move pin" / "Unpin"). Its "Jump to m:ss" button seeks the video and moves focus to it.
 
@@ -97,6 +110,14 @@ Every error has the shape `{ "error": { "code", "message", "field" } }`. The cod
 - **One Node function:** everything else (`/api/*` and every app route) goes to the Express app, bundled into a single file with esbuild. Express answers app routes such as `/books/walden` with `index.html`, so the page always gets the security headers (CSP included). The function reuses one MongoDB client between requests, and creates its indexes and seed data once per instance.
 
 The server is bundled rather than deployed as source for two reasons: Vercel ignores `express.static` and doesn't bundle application code, and the server imports `shared/` as TypeScript.
+
+Steps to connect the GitHub repo to a new Vercel project:
+
+1. On vercel.com, choose **Add New… → Project** and import the GitHub repo. If it isn't listed, use **Configure GitHub App** to give Vercel access to it.
+2. Keep **Root Directory** as `./`. **Set Application Preset (Framework Preset) to Other.** Vercel may guess "Services", which doesn't fit this repo. Leave the build, output and install settings empty, because `vercel.json` sets them.
+3. Add the environment variables below, then click **Deploy**. The build log should end with three `[build-vercel]` lines.
+4. In Atlas, under **Network Access**, allow `0.0.0.0/0`. Vercel functions don't have fixed IPs.
+5. Check `/api/health`, then open a book and refresh the page.
 
 Environment variables (Vercel project, Production and Preview):
 
@@ -120,6 +141,9 @@ Frontend tests render the whole app (React Testing Library) against a fake of th
 
 - loading, error and retry states, the URL filter and the not-found pages
 - stale responses when switching books, drafts that survive failures and reloads, and double submits
+- saving offline, request timeouts (fake timers), the same idempotency key on retry, and the status line clearing
+- the theme: following the system setting, the saved override, the pre-paint script, and no inline scripts in `index.html`
+- the back link returning to the filter the reader came from
 - the video: nothing saved before the restore, the restore waiting for metadata, starting over when finished, every save trigger, and pins
 - an automated accessibility check with axe-core on each screen
 
@@ -140,16 +164,18 @@ _Kept up to date as trade-offs are made._
 - **Note edits are last-write-wins.** Editing the same note in two tabs keeps whichever save arrives last. There's no version check.
 - **Retrying a create after deleting the note creates it again.** The idempotency key is removed with the note.
 - **No pagination on the notes list.** That's fine for one reader's notes on a book.
-- **Progress order uses the client's clock** (`clientTs`). Saves are compared within one device, but if a device's clock was far ahead and is then corrected, its new saves are ignored until the clock catches up.
+- **Progress order uses the client's clock** (`clientTs`), checked against the server's. A save more than 5 minutes ahead of the server is refused, so a device whose clock is that far ahead can't save its position until the clock is fixed. Within those 5 minutes, a device whose clock was ahead and is then corrected has its new saves ignored until the clock catches up.
+- **A save that times out may still have reached the server.** After 10 seconds the app gives up, aborts the request and keeps the text. Retrying the same text reuses the idempotency key, so it can't create a duplicate. If the reader edits the text before retrying, it counts as a new note, so the earlier version may also appear.
 - **Unsaved drafts are stored in this browser only** (`localStorage`). They don't follow you to another device. If storage is unavailable (some private modes), the app still works without that safety net.
 - **Video positions and pins are capped at 24 hours.** The server doesn't know each video's real length.
 - **Leaving a book and quickly coming back can show the older position** if the save made on leaving hasn't reached the server before the page reads it again. A later save corrects it.
 - **The video has no captions.** The sample clip has no dialogue. A real course video would need a captions track.
 - **On Vercel, the CDN's headers for `/assets` and `/videos` are set in `scripts/build-vercel.mjs`, not by Helmet.** Those files never reach Express. The page itself, which is where the CSP matters, is always served by Express.
-- **Colour contrast is checked by hand,** not by the automated axe test (jsdom doesn't compute colours). Every text colour meets WCAG AA: body text 15.8:1, muted text 6.4:1, links and error text 6.4–6.6:1.
+- **Colour contrast is checked with a script over the token values,** not by the automated axe test (jsdom doesn't compute colours). Every pair meets WCAG AA in both themes. The worst cases are body text 12.3:1, muted text 5.7:1, accent, error and tag text 5.5:1, and input borders 3.2:1.
+- **The theme toggle switches between light and dark only.** Once a choice is saved, the app no longer follows the system setting. To go back to following it, clear the site's data.
 
 - **Note length is counted in grapheme clusters** (`Intl.Segmenter`), so a browser with an older Unicode/ICU version may count a very new emoji differently from the server. The server's count is final.
-- **Only whitespace is trimmed.** Invisible non-whitespace characters such as a zero-width space (U+200B) count as content, so a note containing only those is accepted.
+- **"Visible" is a fixed list of invisible character classes:** Unicode whitespace, default-ignorable code points (zero-width spaces, joiners, Hangul fillers and similar), format and control characters, and the braille blank. A character a font simply can't draw, or a lone combining mark, still counts as visible. Invisible characters inside real text are kept as typed, and only surrounding whitespace is trimmed.
 
 ## Credits
 

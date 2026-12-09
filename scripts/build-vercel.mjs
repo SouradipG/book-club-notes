@@ -5,6 +5,7 @@
 //   .vercel/output/
 //     static/                  served by Vercel's CDN
 //       assets/*               hashed JS/CSS from web/dist
+//       theme-init.js          sets a saved light/dark choice before first paint
 //       videos/intro.mp4       the intro video (Range requests supported)
 //     functions/server.func/   ONE Node function: the Express app
 //       index.mjs              server/src/vercel.ts bundled with all dependencies
@@ -121,6 +122,16 @@ const config = {
       src: "^/videos/(.*)$",
       headers: {
         "Cache-Control": "public, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+      },
+      continue: true,
+    },
+    {
+      // Not content-hashed (it must keep its name for index.html), so it is
+      // always revalidated: a new deploy's version is picked up at once.
+      src: "^/theme-init\\.js$",
+      headers: {
+        "Cache-Control": "public, max-age=0, must-revalidate",
         "X-Content-Type-Options": "nosniff",
       },
       continue: true,

@@ -18,8 +18,24 @@ export function parseFilter(raw: string | null): BookFilter {
     : "all";
 }
 
-const filterHref = (filter: BookFilter) =>
+export const filterHref = (filter: BookFilter) =>
   filter === "all" ? "/" : `/?category=${filter}`;
+
+/**
+ * Router state a book link carries, so the book page's back link returns to
+ * the same filter. Read back with parseFilter, so it is only ever a known one.
+ */
+export interface FromListState {
+  fromFilter: BookFilter;
+}
+
+export function filterFromState(state: unknown): BookFilter {
+  const raw =
+    typeof state === "object" && state !== null
+      ? (state as { fromFilter?: unknown }).fromFilter
+      : undefined;
+  return parseFilter(typeof raw === "string" ? raw : null);
+}
 
 export function BookListPage() {
   const [searchParams] = useSearchParams();
@@ -35,7 +51,13 @@ export function BookListPage() {
 
   return (
     <section>
-      <h1>Books</h1>
+      <div className="page-intro">
+        <h1>Books</h1>
+        <p className="muted">
+          Five classics, each with a short intro video. Pick one to watch and
+          take notes.
+        </p>
+      </div>
       <nav aria-label="Filter by category">
         <ul className="filter">
           {BOOK_FILTERS.map((f) => (
@@ -59,10 +81,19 @@ export function BookListPage() {
             <ul className="book-list">
               {list.map((book) => (
                 <li key={book.id}>
-                  <Link to={`/books/${book.id}`} className="book-card">
-                    <span className="book-title">{book.title}</span>
-                    <span className="muted">{book.author}</span>
-                    <CategoryTag category={book.category} />
+                  <Link
+                    to={`/books/${book.id}`}
+                    state={{ fromFilter: filter } satisfies FromListState}
+                    className="book-card"
+                  >
+                    <span className="book-monogram" aria-hidden="true">
+                      {book.title.charAt(0)}
+                    </span>
+                    <span className="book-card-body">
+                      <span className="book-title">{book.title}</span>
+                      <span className="muted">{book.author}</span>
+                      <CategoryTag category={book.category} />
+                    </span>
                   </Link>
                 </li>
               ))}
@@ -75,5 +106,7 @@ export function BookListPage() {
 }
 
 export function CategoryTag({ category }: { category: BookCategory }) {
-  return <span className="tag">{CATEGORY_LABELS[category]}</span>;
+  return (
+    <span className={`tag tag-${category}`}>{CATEGORY_LABELS[category]}</span>
+  );
 }

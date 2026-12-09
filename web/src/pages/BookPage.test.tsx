@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { errorJson, useFakeApi } from "../test/fakeApi";
 import { renderApp } from "../test/render";
 import { server } from "../test/server";
+import { filterFromState } from "./BookListPage";
 
 const fake = useFakeApi();
 
@@ -102,5 +103,48 @@ describe("book page", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("A Meditations note")).toBeInTheDocument();
     expect(screen.queryByText("A Walden note")).not.toBeInTheDocument();
+  });
+});
+
+describe("back link", () => {
+  it("returns to the filter the reader came from", async () => {
+    const { user, currentUrl } = renderApp("/?category=fiction");
+    await user.click(await screen.findByRole("link", { name: /Frankenstein/ }));
+    await screen.findByRole("heading", { level: 1, name: "Frankenstein" });
+
+    const back = screen.getByRole("link", { name: "Back to Fiction books" });
+    expect(back).toHaveAttribute("href", "/?category=fiction");
+    await user.click(back);
+    expect(currentUrl()).toBe("/?category=fiction");
+    expect(screen.getByRole("link", { name: "Fiction" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("returns to all books when the reader came from the unfiltered list", async () => {
+    const { user } = renderApp("/");
+    await user.click(await screen.findByRole("link", { name: /Walden/ }));
+    await screen.findByRole("heading", { level: 1, name: "Walden" });
+    expect(
+      screen.getByRole("link", { name: "Back to all books" }),
+    ).toHaveAttribute("href", "/");
+  });
+
+  it("goes to all books on a direct visit (no list to return to)", async () => {
+    renderApp("/books/walden");
+    await screen.findByRole("heading", { level: 1, name: "Walden" });
+    expect(
+      screen.getByRole("link", { name: "Back to all books" }),
+    ).toHaveAttribute("href", "/");
+  });
+
+  it("only ever links to a known filter, whatever is in history state", () => {
+    expect(filterFromState({ fromFilter: "fiction" })).toBe("fiction");
+    expect(filterFromState({ fromFilter: "nonfiction" })).toBe("nonfiction");
+    expect(filterFromState({ fromFilter: "//evil.example" })).toBe("all");
+    expect(filterFromState({ fromFilter: 42 })).toBe("all");
+    expect(filterFromState(null)).toBe("all");
+    expect(filterFromState("fiction")).toBe("all");
   });
 });

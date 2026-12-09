@@ -1,5 +1,6 @@
 import type { Progress } from "@bcn/shared";
 import type { ProgressDoc } from "../../db/collections";
+import { AppError } from "../../errors/AppError";
 import type { BooksService } from "../books/books.service";
 import type { ProgressRepo } from "./progress.repo";
 
@@ -18,6 +19,17 @@ export interface ProgressServiceDeps {
   books: Pick<BooksService, "assertBookExists">;
   now?: () => Date;
 }
+
+/**
+ * How far ahead of the server clock a clientTs may be. Every visitor shares one
+ * demo reader, so a single far-future clientTs (a bad request, or a phone whose
+ * clock is wrong) would otherwise win every later comparison and freeze the
+ * position for everyone. Five minutes allows ordinary clock drift.
+ */
+export const MAX_CLIENT_TS_AHEAD_MS = 5 * 60 * 1000;
+
+export const CLIENT_TS_AHEAD_MESSAGE =
+  "clientTs can't be more than 5 minutes ahead of the server clock.";
 
 const NOTHING_SAVED: Progress = { positionSec: 0, updatedAt: null };
 
@@ -38,13 +50,22 @@ export function createProgressService({
     },
 
     async saveProgress(readerId, bookId, positionSec, clientTs) {
+      const serverNow = now();
+      if (clientTs > serverNow.getTime() + MAX_CLIENT_TS_AHEAD_MS) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          CLIENT_TS_AHEAD_MESSAGE,
+          "clientTs",
+        );
+      }
       await books.assertBookExists(bookId);
       const applied = await repo.saveIfNewer(
         readerId,
         bookId,
         positionSec,
         clientTs,
-        now(),
+        serverNow,
       );
       // Return what is stored either way, so a client whose save was ignored
       // learns the newer position.

@@ -52,6 +52,10 @@ describe("PATCH /api/books/:bookId/notes/:noteId", () => {
     expect(empty.body).toEqual(
       errorBody("NOTE_EMPTY", "Note text can't be empty.", "text"),
     );
+    const invisible = await patch({ text: "\u{200B}\u{200B}" });
+    expect(invisible.status).toBe(400);
+    expect(invisible.body.error.code).toBe("NOTE_EMPTY");
+    expect((await stored())?.text).toBe("Original");
 
     expect((await patch({ text: "a".repeat(2000) })).status).toBe(200);
     const tooLong = await patch({ text: "a".repeat(2001) });

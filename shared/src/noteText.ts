@@ -5,7 +5,10 @@
  * Rules:
  *  - Text is normalised to Unicode NFC and trimmed. That normalised form is what
  *    gets counted and what gets stored.
- *  - Missing (null/undefined) or whitespace-only text is empty.
+ *  - Missing (null/undefined) text, or text with no visible character, is
+ *    empty. Whitespace and invisible characters (zero-width spaces, joiners,
+ *    direction marks, Hangul fillers, the braille blank...) don't make a note
+ *    non-empty, because a note made only of them looks blank.
  *  - Length is counted in grapheme clusters ("characters as a person sees them"):
  *    "é", "😀", "👍🏽", "🇮🇳" and "👨‍👩‍👧" each count as 1.
  *  - At most MAX_NOTE_CHARS graphemes, and additionally at most
@@ -32,6 +35,20 @@ export type NoteTextResult =
 // is fixed only so the result never depends on the host's default settings.
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
+/**
+ * A code point that draws nothing on its own: Unicode White_Space,
+ * Default_Ignorable_Code_Point (zero-width space/joiners, BOM, soft hyphen,
+ * variation selectors, Hangul fillers...), other format and control
+ * characters, and the braille blank U+2800, which renders as an empty cell.
+ */
+const INVISIBLE =
+  /[\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\u{2800}]/gu;
+
+/** True if the text contains at least one character that is drawn. */
+export function hasVisibleText(raw: string | null | undefined): boolean {
+  return (raw ?? "").replace(INVISIBLE, "").length > 0;
+}
+
 /** NFC-normalise and trim. Missing text becomes "". Idempotent. */
 export function normalizeNoteText(raw: string | null | undefined): string {
   return (raw ?? "").normalize("NFC").trim();
@@ -49,7 +66,9 @@ export function validateNoteText(
   const text = normalizeNoteText(raw);
   const length = countNoteChars(text);
 
-  if (length === 0) return { ok: false, code: "NOTE_EMPTY", length };
+  // `length` still counts the invisible characters, so the counter can show
+  // that something is in the field even though it can't be saved.
+  if (!hasVisibleText(text)) return { ok: false, code: "NOTE_EMPTY", length };
   if (length > MAX_NOTE_CHARS || text.length > MAX_NOTE_UTF16_LENGTH) {
     return { ok: false, code: "NOTE_TOO_LONG", length };
   }

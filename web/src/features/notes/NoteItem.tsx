@@ -14,6 +14,8 @@ interface NoteItemProps {
   /** Refreshes the list; resolves when it's up to date. */
   refresh: () => Promise<unknown>;
   announce: (message: string) => void;
+  /** Called as an action starts, so an old status message doesn't linger. */
+  clearAnnouncement: () => void;
   onDeleted: () => void;
 }
 
@@ -24,6 +26,7 @@ export function NoteItem({
   note,
   refresh,
   announce,
+  clearAnnouncement,
   onDeleted,
 }: NoteItemProps) {
   const textId = useId();
@@ -45,6 +48,7 @@ export function NoteItem({
   }, [editing]);
 
   const remove = useMutation({
+    onMutate: clearAnnouncement,
     mutationFn: async () => {
       await deleteNote(bookId, note.id);
       await refresh();
@@ -58,6 +62,7 @@ export function NoteItem({
 
   // Setting the pin is idempotent (same value, same result), so a retry is safe.
   const pin = useMutation({
+    onMutate: clearAnnouncement,
     mutationFn: async (pinnedAtSec: number | null) => {
       await updateNote(bookId, note.id, { pinnedAtSec });
       await refresh();
@@ -79,6 +84,7 @@ export function NoteItem({
           label="Edit note"
           submitLabel="Save changes"
           autoFocus
+          onSaveStart={clearAnnouncement}
           onSave={async ({ text }) => {
             await updateNote(bookId, note.id, { text });
             await refresh();

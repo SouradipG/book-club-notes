@@ -40,7 +40,7 @@ interface QueryStateProps<T> {
 export function QueryState<T>({ query, label, children }: QueryStateProps<T>) {
   if (query.isPending) {
     return (
-      <p role="status" className="muted">
+      <p role="status" className="muted loading">
         Loading {label}...
       </p>
     );
