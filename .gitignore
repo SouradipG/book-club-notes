@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+.vite/
+
+# Test and coverage output
+coverage/
+playwright-report/
+test-results/
+
+# Environment files (secrets). Only the example is committed.
+.env
+.env.*
+!.env.example
+
+# Hosting tool state
+.vercel/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
