@@ -25,7 +25,6 @@ type AppOverrides = Omit<AppDeps, "db" | "logger">;
 export interface TestContext {
   readonly app: Express;
   readonly db: Db;
-  readonly client: MongoClient;
   /** Another app on the same database, e.g. with low rate limits or a fixed clock. */
   makeApp(overrides?: AppOverrides): Express;
 }
@@ -76,9 +75,6 @@ export function useTestApp(): TestContext {
     },
     get db() {
       return must(db);
-    },
-    get client() {
-      return must(client);
     },
     makeApp,
   };

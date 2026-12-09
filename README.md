@@ -11,8 +11,8 @@ A small full-stack app for keeping notes on five seeded books, each with an intr
 | Path       | What it is                                                        |
 | ---------- | ----------------------------------------------------------------- |
 | `shared/`  | Code used by both server and web (error contract, note-text rule) |
-| `server/`  | Express API _(phase 1)_                                           |
-| `web/`     | React app _(phase 2)_                                             |
+| `server/`  | Express API (Node, Express, MongoDB driver, Zod)                  |
+| `web/`     | React app (Vite, React Router, TanStack Query)                    |
 | `ai-logs/` | Unedited AI session exports and a note on an AI mistake           |
 
 ## Setup
@@ -30,8 +30,11 @@ The API needs a MongoDB instance. Locally, the quickest option is Docker (a `doc
 
 ```powershell
 docker run -d --name bcn-mongo -p 27017:27017 mongo:8.0
-npm run dev -w server          # API on http://localhost:3000, restarts on file changes
+npm run dev -w server          # terminal 1: API on http://localhost:3000, restarts on changes
+npm run dev -w web             # terminal 2: app on http://localhost:5173
 ```
+
+Open http://localhost:5173. Vite forwards `/api` and `/videos` to the API, so the browser only ever talks to one origin, as in production (no CORS). To try it on a phone on the same Wi-Fi, run `npm run dev -w web -- --host` and open the "Network" URL it prints.
 
 On start, the server connects, creates its indexes, seeds the five books (idempotently) and listens. Try:
 
@@ -81,6 +84,8 @@ npm run lint
 npm run format:check
 ```
 
+Frontend tests render the whole app (React Testing Library) against a fake of the API at the network boundary (MSW). They cover loading, error and retry states, the URL filter, the not-found pages, stale responses when switching books, drafts that survive failures and reloads, and double submits.
+
 API tests run against a real MongoDB (`mongodb-memory-server`), not mocks. One in-memory `mongod` is started per test run and each test file gets its own database.
 
 **The first test run downloads the `mongod` binary (about 780 MB on Windows)** into `node_modules/.cache`. It can take a few minutes, and the first launch can be slow while antivirus scans the new binary. Later runs take about 15 seconds.
@@ -96,6 +101,8 @@ _Kept up to date as trade-offs are made._
 - **Retrying a create after deleting the note creates it again.** The idempotency key is removed with the note.
 - **No pagination on the notes list.** That's fine for one reader's notes on a book.
 - **Progress order uses the client's clock** (`clientTs`). Saves are compared within one device, but if a device's clock was far ahead and is then corrected, its new saves are ignored until the clock catches up.
+- **Unsaved drafts are stored in this browser only** (`localStorage`). They don't follow you to another device. If storage is unavailable (some private modes), the app still works without that safety net.
+- **The production build isn't served by Express yet.** Locally the app runs through the Vite dev server; serving `web/dist` from Express (same origin, with an `index.html` fallback for app routes) comes with the Docker and deploy phases.
 - **Video positions and pins are capped at 24 hours.** The server doesn't know each video's real length.
 
 - **Note length is counted in grapheme clusters** (`Intl.Segmenter`), so a browser with an older Unicode/ICU version may count a very new emoji differently from the server. The server's count is final.

@@ -87,6 +87,20 @@ describe("rate limiting", () => {
     );
   });
 
+  it("counts each client separately behind a trusted proxy (TRUST_PROXY=1)", async () => {
+    const app = ctx.makeApp({
+      trustProxyHops: 1,
+      rateLimits: { windowMs: 60_000, generalLimit: 1, writeLimit: 100 },
+    });
+    const from = (ip: string) =>
+      request(app).get("/api/books").set("X-Forwarded-For", ip);
+
+    expect((await from("203.0.113.1")).status).toBe(200);
+    expect((await from("203.0.113.1")).status).toBe(429);
+    // A different visitor behind the same proxy is not blocked.
+    expect((await from("203.0.113.2")).status).toBe(200);
+  });
+
   it("does not rate-limit the video", async () => {
     const app = ctx.makeApp({
       rateLimits: { windowMs: 60_000, generalLimit: 1, writeLimit: 1 },
