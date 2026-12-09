@@ -8,12 +8,12 @@ import {
 } from "./noteText";
 
 // Escapes keep the exact code points visible and immune to editor/encoding changes.
-const E_ACUTE_COMPOSED = "é"; // é as one code point
-const E_ACUTE_DECOMPOSED = "é"; // e + combining acute accent
+const E_ACUTE_COMPOSED = "\u{E9}"; // é as one code point
+const E_ACUTE_DECOMPOSED = "e\u{301}"; // e + combining acute accent
 const GRINNING = "\u{1F600}"; // 😀: 1 code point, 2 UTF-16 units
 const THUMBS_UP_MEDIUM = "\u{1F44D}\u{1F3FD}"; // 👍🏽: 2 code points
 const FLAG_INDIA = "\u{1F1EE}\u{1F1F3}"; // 🇮🇳: 2 regional-indicator code points
-const FAMILY = "\u{1F468}‍\u{1F469}‍\u{1F467}"; // 👨‍👩‍👧: 5 code points, 8 UTF-16 units
+const FAMILY = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"; // 👨‍👩‍👧: 5 code points, 8 UTF-16 units
 
 describe("empty text", () => {
   it.each([
@@ -22,7 +22,7 @@ describe("empty text", () => {
     ["empty string", ""],
     ["spaces", "     "],
     ["tabs and newlines", "\t\n \r\n\t"],
-    ["non-breaking and ideographic spaces", " 　 "],
+    ["non-breaking and ideographic spaces", "\u{A0}\u{3000}\u{2003}"],
   ])("rejects %s as NOTE_EMPTY", (_label, input) => {
     expect(validateNoteText(input)).toEqual({
       ok: false,
@@ -140,14 +140,14 @@ describe("2,000 character limit", () => {
 describe("raw size cap", () => {
   it("rejects a few characters carrying a huge number of combining marks", () => {
     // One visible character with 25,000 combining overlays: 1 grapheme, far too big.
-    const zalgo = `a${"̶".repeat(25_000)}`;
+    const zalgo = `a${"\u{336}".repeat(25_000)}`;
     const result = validateNoteText(zalgo);
     expect(result).toEqual({ ok: false, code: "NOTE_TOO_LONG", length: 1 });
   });
 
   it("allows text right at the cap", () => {
     // 1 base character + combining marks, totalling exactly the cap in UTF-16 units.
-    const atCap = `a${"̶".repeat(MAX_NOTE_UTF16_LENGTH - 1)}`;
+    const atCap = `a${"\u{336}".repeat(MAX_NOTE_UTF16_LENGTH - 1)}`;
     expect(atCap.length).toBe(MAX_NOTE_UTF16_LENGTH);
     expect(validateNoteText(atCap)).toMatchObject({ ok: true, length: 1 });
   });
