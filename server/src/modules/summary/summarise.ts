@@ -15,9 +15,37 @@ export interface SummaryTimeouts {
 }
 
 export const DEFAULT_SUMMARY_TIMEOUTS: SummaryTimeouts = {
-  firstBulletTimeoutMs: 15_000,
+  firstBulletTimeoutMs: 25_000,
   totalTimeoutMs: 45_000,
 };
+
+/**
+ * What happened during one model call, for the log line (never note text):
+ * milliseconds from the start to the first chunk and the first bullet (null if
+ * none arrived), chunks received, bullets produced, and the model's finish reason.
+ */
+export interface SummaryStats {
+  msToFirstChunk: number | null;
+  msToFirstBullet: number | null;
+  totalMs: number | null;
+  chunks: number;
+  bullets: number;
+  finishReason: string | null;
+  /** The provider's HTTP status and message (key removed), if it failed. */
+  providerStatus: number | null;
+  providerDetail: string | null;
+}
+
+export const emptyStats = (): SummaryStats => ({
+  msToFirstChunk: null,
+  msToFirstBullet: null,
+  totalMs: null,
+  chunks: 0,
+  bullets: 0,
+  finishReason: null,
+  providerStatus: null,
+  providerDetail: null,
+});
 
 export const aiError = {
   busy: () =>
@@ -76,7 +104,11 @@ export async function* summarise(
   request: SummaryRequest,
   signal: AbortSignal,
   timeouts: SummaryTimeouts = DEFAULT_SUMMARY_TIMEOUTS,
+  /** Filled in as the call goes, so the caller can log it. */
+  stats: SummaryStats = emptyStats(),
 ): AsyncGenerator<string> {
+  const startedAt = Date.now();
+  const elapsed = () => Date.now() - startedAt;
   const stop = new AbortController();
   let timedOut = false;
   const onTimeout = () => {
@@ -97,9 +129,19 @@ export async function* summarise(
       // Raced against the abort, so even a model that ignores its signal
       // can't hold the request open past a timeout or a cancel.
       const next = await untilAborted(iterator.next(), stop.signal);
-      const bullets = next.done ? parser.finish() : parser.push(next.value);
+      if (!next.done) {
+        stats.chunks++;
+        stats.msToFirstChunk ??= elapsed();
+        if (next.value.finishReason)
+          stats.finishReason = next.value.finishReason;
+      }
+      const bullets = next.done
+        ? parser.finish()
+        : parser.push(next.value.text);
       for (const bullet of bullets) {
         clearTimeout(firstTimer);
+        stats.msToFirstBullet ??= elapsed();
+        stats.bullets++;
         yield bullet;
         sent++;
         if (sent === SUMMARY_MAX_BULLETS) return; // enough: finally stops the model
@@ -108,10 +150,17 @@ export async function* summarise(
     }
     if (sent === 0) throw aiError.refused();
   } catch (err) {
+    if (err instanceof SummaryModelError) {
+      const { finishReason, status, detail } = err.details;
+      if (finishReason) stats.finishReason = finishReason;
+      if (status !== undefined) stats.providerStatus = status;
+      if (detail) stats.providerDetail = detail;
+    }
     if (timedOut) throw aiError.timeout();
     if (signal.aborted) throw err;
     throw toAppError(err);
   } finally {
+    stats.totalMs = elapsed();
     clearTimeout(firstTimer);
     clearTimeout(totalTimer);
     signal.removeEventListener("abort", forwardAbort);

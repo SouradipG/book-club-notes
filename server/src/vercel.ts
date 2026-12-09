@@ -24,7 +24,6 @@ const summaryModel = config.geminiApiKey
   ? createGeminiModel({
       apiKey: config.geminiApiKey,
       model: config.geminiModel,
-      logger,
     })
   : null;
 

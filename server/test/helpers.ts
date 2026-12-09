@@ -21,7 +21,10 @@ const TEST_RATE_LIMITS = {
   summaryLimit: 10_000,
 };
 
-type AppOverrides = Omit<AppDeps, "db" | "logger">;
+type AppOverrides = Omit<AppDeps, "db" | "logger"> & {
+  /** Defaults to a silent logger; pass one to inspect log lines. */
+  logger?: AppDeps["logger"];
+};
 
 export interface TestContext {
   readonly app: Express;

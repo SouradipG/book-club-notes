@@ -18,7 +18,6 @@ const summaryModel = config.geminiApiKey
   ? createGeminiModel({
       apiKey: config.geminiApiKey,
       model: config.geminiModel,
-      logger,
     })
   : null;
 const videoDir = fileURLToPath(new URL("../assets/video", import.meta.url));

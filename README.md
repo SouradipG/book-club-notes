@@ -125,11 +125,16 @@ The AI summary works on the live URL. To try it locally, copy .env.example to .e
   - 502 `AI_REFUSED`
   - 504 `AI_TIMEOUT`
 
-  If no bullet arrives within 15 s, the call gives up. The whole answer must arrive within 45 s.
+  If no bullet arrives within 25 s, the call gives up. The whole answer must arrive within 45 s, inside Vercel's 60 s function limit.
+
+- **Model settings:** these are in `generationSettings` in `server/src/modules/summary/gemini.ts`.
+  - **Thinking:** Gemini 3 models are asked for minimal thinking (`thinkingLevel: MINIMAL`), because nothing streams while a model thinks and a summary of the reader's own notes needs no reasoning.
+  - **Output cap:** `maxOutputTokens` is 2048, because thinking tokens count towards that cap. Five bullets are about 200 tokens.
+- **Logs:** every model call logs one line with the book id, the model, the milliseconds to the first chunk and to the first bullet (`null` if none arrived), the total time, chunks and bullets received, and the model's finish reason. A failure is a warning that also gives the reason (`AI_TIMEOUT`, `AI_BUSY`, `AI_UNAVAILABLE` or `AI_REFUSED`) and, when Google answered with an error, its status and message. A success, or a stop by the reader, is an info line. Note text and the key are never logged.
 
 - **Streaming format:** once the first bullet is ready, the response is 200 `application/x-ndjson`, with one JSON event per line: `bullet` events, then `done` or `error`. If it fails halfway, the bullets already shown stay, and the page says it was cut off. The response is sent with `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, and each line is written as soon as it's ready.
 - **The key stays on the server:** `GEMINI_API_KEY` is read only from the environment and used only inside the Gemini adapter. It's never sent to the browser, and it's removed from any logged error detail. A test checks it never appears in logs.
-- **Trying the real model:** `npm run try:summary` summarises a fixed set of sample notes with your key and prints the bullets as they stream in. The test suite never runs it, and every test uses a fake model.
+- **Trying the real model:** `npm run try:summary` summarises 7 sample notes with your key (`npm run try:summary -- walden` uses a shorter set of 4). It prints the bullets as they stream in, then the time to the first chunk, the first bullet and the end, plus the finish reason. The test suite never runs it, and every test uses a fake model.
 
 ### Video position and pins
 

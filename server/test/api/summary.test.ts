@@ -1,6 +1,7 @@
 import type { SummaryEvent } from "@bcn/shared";
 import type { Express } from "express";
 import { ObjectId } from "mongodb";
+import { pino } from "pino";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { aiUsageCollection, notesCollection } from "../../src/db/collections";
@@ -536,5 +537,120 @@ describe("AI summary: only the notes, as data", () => {
       notesUsed: 100,
       notesTotal: 120,
     });
+  });
+});
+
+describe("AI summary: logs", () => {
+  /** A logger that keeps every line, so tests can read what was logged. */
+  function capturingLogger() {
+    const lines: string[] = [];
+    const logger = pino(
+      { level: "info" },
+      { write: (l: string) => void lines.push(l) },
+    );
+    const parsed = () =>
+      lines.map((l) => JSON.parse(l) as Record<string, unknown>);
+    return { logger, lines, parsed };
+  }
+  const SECRET_NOTE = "My private thought about the creature";
+
+  it("logs one warning per failed summary: book, reason, timings, chunks and finish reason", async () => {
+    await addNotes(SECRET_NOTE);
+    const log = capturingLogger();
+    const { app } = appWith(
+      [{ wait: 20 }, "- A bullet that never fin", "hang"],
+      {
+        logger: log.logger,
+        summaryTimeouts: { firstBulletTimeoutMs: 120, totalTimeoutMs: 5000 },
+      },
+    );
+    const res = await summarise(app);
+    expect(res.status).toBe(504);
+
+    const warnings = log.parsed().filter((l) => l.msg === "AI summary failed");
+    expect(warnings).toHaveLength(1);
+    const line = warnings[0]!;
+    expect(line).toMatchObject({
+      level: 40, // warn
+      bookId: "walden",
+      model: "fake-model",
+      reason: "AI_TIMEOUT",
+      msToFirstBullet: null,
+      chunks: 1,
+      bullets: 0,
+      finishReason: null,
+    });
+    expect(line.msToFirstChunk).toEqual(expect.any(Number));
+    expect(line.msToFirstChunk as number).toBeGreaterThanOrEqual(15);
+    expect(line.totalMs as number).toBeGreaterThanOrEqual(100);
+    // Never the note text.
+    expect(log.lines.join("\n")).not.toContain(SECRET_NOTE);
+  });
+
+  it("logs 'none yet' as null when nothing at all arrived, and the provider's status", async () => {
+    await addNotes(SECRET_NOTE);
+    const log = capturingLogger();
+    const { app } = appWith(
+      [
+        {
+          fail: new SummaryModelError("busy", "x", {
+            status: 429,
+            detail: "Resource exhausted",
+          }),
+        },
+      ],
+      { logger: log.logger },
+    );
+    expect((await summarise(app)).status).toBe(503);
+    const line = log.parsed().find((l) => l.msg === "AI summary failed");
+    expect(line).toMatchObject({
+      reason: "AI_BUSY",
+      msToFirstChunk: null,
+      msToFirstBullet: null,
+      chunks: 0,
+      providerStatus: 429,
+      providerDetail: "Resource exhausted",
+    });
+  });
+
+  it("logs the finish reason of a refusal", async () => {
+    await addNotes(SECRET_NOTE);
+    const log = capturingLogger();
+    const { app } = appWith(
+      [
+        {
+          fail: new SummaryModelError("refused", "x", {
+            finishReason: "SAFETY",
+          }),
+        },
+      ],
+      { logger: log.logger },
+    );
+    await summarise(app);
+    expect(
+      log.parsed().find((l) => l.msg === "AI summary failed"),
+    ).toMatchObject({
+      reason: "AI_REFUSED",
+      finishReason: "SAFETY",
+    });
+  });
+
+  it("logs a successful summary at info level with the same timings, and no warning", async () => {
+    await addNotes(SECRET_NOTE);
+    const log = capturingLogger();
+    const { app } = appWith(["- One\n", { finish: "STOP", text: "- Two\n" }], {
+      logger: log.logger,
+    });
+    await summarise(app);
+    const lines = log.parsed();
+    expect(lines.some((l) => l.msg === "AI summary failed")).toBe(false);
+    expect(lines.find((l) => l.msg === "AI summary done")).toMatchObject({
+      level: 30,
+      bookId: "walden",
+      chunks: 2,
+      bullets: 2,
+      finishReason: "STOP",
+    });
+    expect(log.lines.join("\n")).not.toContain(SECRET_NOTE);
   });
 });

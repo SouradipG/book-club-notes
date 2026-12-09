@@ -8,6 +8,7 @@ import { buildSummaryRequest } from "./prompt";
 import {
   DEFAULT_SUMMARY_TIMEOUTS,
   summarise,
+  type SummaryStats,
   type SummaryTimeouts,
 } from "./summarise";
 import type { UsageRepo } from "./usage.repo";
@@ -31,7 +32,14 @@ export interface SummaryService {
   /** Takes one of today's summaries, or throws 429 AI_LIMIT_REACHED. */
   reserve(readerId: string): Promise<Reservation>;
   release(reservation: Reservation): Promise<void>;
-  stream(request: SummaryRequest, signal: AbortSignal): AsyncGenerator<string>;
+  /** `stats` is filled in as the call goes (timings, chunks), for logging. */
+  stream(
+    request: SummaryRequest,
+    signal: AbortSignal,
+    stats: SummaryStats,
+  ): AsyncGenerator<string>;
+  /** The model's name, for logs; null when AI isn't set up. */
+  readonly modelName: string | null;
 }
 
 export interface SummaryServiceDeps {
@@ -115,9 +123,11 @@ export function createSummaryService({
 
     release: ({ readerId, day }) => usage.release(readerId, day),
 
-    stream(request, signal) {
+    stream(request, signal, stats) {
       if (!model) throw new Error("stream() called without a model");
-      return summarise(model, request, signal, timeouts);
+      return summarise(model, request, signal, timeouts, stats);
     },
+
+    modelName: model?.name ?? null,
   };
 }

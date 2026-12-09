@@ -42,7 +42,7 @@ export interface AppDeps {
   now?: () => Date;
   /** The AI summary model; omit or null when GEMINI_API_KEY isn't set. */
   summaryModel?: SummaryModel | null;
-  /** Defaults: 15 s for the first bullet, 45 s in total. */
+  /** Defaults: 25 s for the first bullet, 45 s in total. */
   summaryTimeouts?: SummaryTimeouts;
 }
 
@@ -127,7 +127,11 @@ export function createApp({
   api.use(createNotesRouter(notesService));
   api.use(createProgressRouter(progressService));
   api.use(
-    createSummaryRouter(summaryService, createSummaryRateLimiter(rateLimits)),
+    createSummaryRouter(
+      summaryService,
+      createSummaryRateLimiter(rateLimits),
+      logger,
+    ),
   );
   app.use("/api", api);
 

@@ -4,10 +4,12 @@ import {
   type SummaryUsageResponse,
 } from "@bcn/shared";
 import { type RequestHandler, Router } from "express";
+import type { Logger } from "pino";
 import { z } from "zod";
 import { mapError } from "../../http/errorHandler";
 import { parseInput } from "../../http/validate";
 import { parseBookId } from "../books/books.schemas";
+import { emptyStats, type SummaryStats } from "./summarise";
 import type { SummaryService } from "./summary.service";
 
 const EmptyBody = z.strictObject({}, { error: "Request body must be empty." });
@@ -22,8 +24,42 @@ const EmptyBody = z.strictObject({}, { error: "Request body must be empty." });
 export function createSummaryRouter(
   service: SummaryService,
   limitSummaries: RequestHandler,
+  logger: Logger,
 ): Router {
   const router = Router();
+
+  /**
+   * One line per model call: how long it took to get going and what came
+   * back. Never the note text and never the key (the provider detail has the
+   * key removed by the adapter).
+   */
+  const logCall = (
+    level: "info" | "warn",
+    message: string,
+    bookId: string,
+    stats: SummaryStats,
+    extra: Record<string, unknown> = {},
+  ) =>
+    logger[level](
+      {
+        bookId,
+        model: service.modelName,
+        ...extra,
+        msToFirstChunk: stats.msToFirstChunk,
+        msToFirstBullet: stats.msToFirstBullet,
+        totalMs: stats.totalMs,
+        chunks: stats.chunks,
+        bullets: stats.bullets,
+        finishReason: stats.finishReason,
+        ...(stats.providerStatus !== null
+          ? { providerStatus: stats.providerStatus }
+          : {}),
+        ...(stats.providerDetail !== null
+          ? { providerDetail: stats.providerDetail }
+          : {}),
+      },
+      message,
+    );
 
   router.get("/summary/usage", async (_req, res) => {
     const body: SummaryUsageResponse = {
@@ -54,10 +90,12 @@ export function createSummaryRouter(
     };
 
     let sent = 0;
+    const stats = emptyStats();
     try {
       for await (const text of service.stream(
         prepared.request,
         cancel.signal,
+        stats,
       )) {
         if (sent === 0) {
           res.status(200);
@@ -79,7 +117,15 @@ export function createSummaryRouter(
         usage: await service.usage(readerId),
       });
       res.end();
+      logCall("info", "AI summary done", bookId, stats);
     } catch (err) {
+      if (cancel.signal.aborted) {
+        logCall("info", "AI summary stopped by the reader", bookId, stats);
+      } else {
+        logCall("warn", "AI summary failed", bookId, stats, {
+          reason: mapError(err).code,
+        });
+      }
       if (sent === 0) {
         // Nothing reached the reader, so this summary doesn't count.
         await service.release(reservation);

@@ -99,7 +99,7 @@ await writeFile(
       runtime: "nodejs24.x",
       handler: "index.mjs",
       launcherType: "Nodejs",
-      // Long enough for a streamed AI summary (its own timeouts are 15 s to
+      // Long enough for a streamed AI summary (its own timeouts are 25 s to
       // the first bullet and 45 s in total). Hobby allows up to 300 s.
       maxDuration: 60,
       // Send each written chunk to the browser as it's produced, instead of

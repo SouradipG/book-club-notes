@@ -8,7 +8,12 @@ import type {
  * Each step is a text chunk, a pause, a failure, or "hang" (never answers
  * until aborted). Every call is recorded with its request and signal.
  */
-export type Step = string | { wait: number } | { fail: unknown } | "hang";
+export type Step =
+  | string
+  | { wait: number }
+  | { fail: unknown }
+  | { finish: string; text?: string }
+  | "hang";
 
 const abortError = () => new DOMException("Aborted", "AbortError");
 
@@ -37,8 +42,10 @@ export function fakeModel(script: Step[] | (() => Step[])) {
         if (signal.aborted) throw abortError();
         if (typeof step === "string") {
           if (step === "hang") await pause(1e9, signal);
-          else yield step;
+          else yield { text: step };
         } else if ("wait" in step) await pause(step.wait, signal);
+        else if ("finish" in step)
+          yield { text: step.text ?? "", finishReason: step.finish };
         else throw step.fail;
       }
     },
