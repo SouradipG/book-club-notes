@@ -20,20 +20,20 @@ afterEach(() => {
 });
 
 describe("summarise timeouts (defaults, with fake timers)", () => {
-  it("defaults to 25 s for the first bullet and 45 s in total", () => {
+  it("defaults to 35 s for the first bullet and 50 s in total", () => {
     expect(DEFAULT_SUMMARY_TIMEOUTS).toEqual({
-      firstBulletTimeoutMs: 25_000,
-      totalTimeoutMs: 45_000,
+      firstBulletTimeoutMs: 35_000,
+      totalTimeoutMs: 50_000,
     });
   });
 
-  it("gives up 25 s after starting if no bullet has arrived, and stops the model", async () => {
+  it("gives up 35 s after starting if no bullet has arrived, and stops the model", async () => {
     vi.useFakeTimers();
     const fake = fakeModel(["hang"]);
     const run = collect(
       summarise(fake.model, REQUEST, new AbortController().signal),
     );
-    await vi.advanceTimersByTimeAsync(24_999);
+    await vi.advanceTimersByTimeAsync(34_999);
     expect(fake.lastAborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     const { out, error } = await run;
@@ -42,20 +42,20 @@ describe("summarise timeouts (defaults, with fake timers)", () => {
     expect(fake.lastAborted).toBe(true);
   });
 
-  it("allows a slow but steady answer up to 45 s in total, then cuts it off", async () => {
+  it("allows a slow but steady answer up to 50 s in total, then cuts it off", async () => {
     vi.useFakeTimers();
     const fake = fakeModel([
       { wait: 10_000 },
       "- One\n",
       { wait: 20_000 },
       "- Two\n",
-      { wait: 20_000 },
+      { wait: 25_000 }, // would arrive at 55 s: after the 50 s cut-off
       "- Three\n",
     ]);
     const run = collect(
       summarise(fake.model, REQUEST, new AbortController().signal),
     );
-    await vi.advanceTimersByTimeAsync(45_000);
+    await vi.advanceTimersByTimeAsync(50_000);
     const { out, error } = await run;
     expect(out).toEqual(["One", "Two"]);
     expect(error).toMatchObject({ code: "AI_TIMEOUT" });
@@ -75,7 +75,7 @@ describe("summarise timeouts (defaults, with fake timers)", () => {
     const run = collect(
       summarise(stubborn, REQUEST, new AbortController().signal),
     );
-    await vi.advanceTimersByTimeAsync(25_000);
+    await vi.advanceTimersByTimeAsync(35_000);
     expect((await run).error).toMatchObject({ code: "AI_TIMEOUT" });
   });
 
@@ -130,14 +130,14 @@ describe("summarise timeouts (defaults, with fake timers)", () => {
         stats,
       ),
     );
-    await vi.advanceTimersByTimeAsync(25_000);
+    await vi.advanceTimersByTimeAsync(35_000);
     expect((await run).error).toMatchObject({ code: "AI_TIMEOUT" });
     expect(stats).toMatchObject({
       msToFirstChunk: 1_000,
       msToFirstBullet: null,
       chunks: 1,
       bullets: 0,
-      totalMs: 25_000,
+      totalMs: 35_000,
     });
   });
 

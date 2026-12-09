@@ -24,7 +24,10 @@ interface GeminiOptions {
 }
 
 /**
- * Generation settings, in one place.
+ * Generation settings, in one place. The first two are precautions: live
+ * measurements showed the slow cases were a wait before Google's first output
+ * (0.4 s to 15 s on the same settings), which the timeouts in summarise.ts
+ * leave room for. These settings don't remove that wait.
  *
  * - thinkingLevel MINIMAL: Gemini 3 models can "think" before writing, and
  *   nothing streams while they do. A summary of the reader's own notes needs

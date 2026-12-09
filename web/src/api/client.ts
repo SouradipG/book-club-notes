@@ -165,7 +165,7 @@ function toApiError(status: number, body: unknown): ApiError {
  * Start a streamed POST (the AI summary). Resolves with the response once it
  * is 200, so the caller can read its body as it arrives; an error status is
  * turned into an ApiError like apiFetch does. No overall timeout here: the
- * server bounds the stream (45 s), and the caller can abort.
+ * server bounds the stream (50 s), and the caller can abort.
  */
 export async function openStream(
   path: string,

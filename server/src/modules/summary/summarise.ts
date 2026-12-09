@@ -15,8 +15,11 @@ export interface SummaryTimeouts {
 }
 
 export const DEFAULT_SUMMARY_TIMEOUTS: SummaryTimeouts = {
-  firstBulletTimeoutMs: 25_000,
-  totalTimeoutMs: 45_000,
+  // Measured on the free tier: the wait before Google's first output ranged
+  // from 0.4 s to 15 s on the same settings, so the first bullet gets plenty
+  // of headroom. Both stay under Vercel's 60 s function limit.
+  firstBulletTimeoutMs: 35_000,
+  totalTimeoutMs: 50_000,
 };
 
 /**

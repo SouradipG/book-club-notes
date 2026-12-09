@@ -42,7 +42,7 @@ export interface AppDeps {
   now?: () => Date;
   /** The AI summary model; omit or null when GEMINI_API_KEY isn't set. */
   summaryModel?: SummaryModel | null;
-  /** Defaults: 25 s for the first bullet, 45 s in total. */
+  /** Defaults: 35 s for the first bullet, 50 s in total. */
   summaryTimeouts?: SummaryTimeouts;
 }
 

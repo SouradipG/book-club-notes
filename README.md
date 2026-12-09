@@ -8,7 +8,76 @@ A small full-stack app for keeping notes on five seeded books, each with an intr
 
 **Stack:** Node 24 · Express · MongoDB · React · TypeScript (strict)
 
-> Work in progress: this README is kept current as each phase lands.
+## Beyond the brief
+
+Each extra below exists in the code. Every line gives what it is, why it matters, and where it lives.
+
+**Reliability**
+
+- **Idempotent note saves:** each new note carries an `Idempotency-Key`, so a retried or double-submitted save can never create a duplicate. A unique index enforces it, even for retries that arrive at the same moment. (`server/src/modules/notes/`, `server/src/db/indexes.ts`, `web/src/features/notes/useDraft.ts`)
+- **Offline and timeout-safe saves:** offline, a save fails at once with "You're offline". A stuck request is aborted after 10 s, so it can't go out later behind the reader's back, and a retry reuses the same key. (`web/src/api/client.ts`, `web/src/queryClient.ts`)
+- **Video position saved when the tab is hidden or closed:** saves also happen every 5 s while playing, on pause, seek and end, and on leaving the page (`keepalive`). Nothing is saved before the restore, so opening a book can't reset your place to 0. (`web/src/features/video/useVideoProgress.ts`)
+- **Progress clock guard:** out-of-order saves are ignored by a conditional upsert on `clientTs`. A `clientTs` more than 5 minutes ahead of the server is refused, so one wrong phone clock can't freeze the shared position. (`server/src/modules/progress/`)
+- **Clean shutdown:** on a stop signal the server closes connections and exits within 5 s. CI measured it at under a second in Docker. (`server/src/server.ts`)
+
+**Data safety**
+
+- **Typed text is never lost:** drafts stay in `localStorage` until the server confirms the save, so they survive failures and reloads. Unsaved edits reopen on reload. (`web/src/lib/drafts.ts`, `web/src/features/notes/useDraft.ts`)
+- **Blank-looking notes rejected:** text made only of invisible characters (zero-width spaces, joiners and so on) counts as empty, in the one rule the server and the character counter share. (`shared/src/noteText.ts`)
+- **Characters counted as people see them:** an emoji counts as 1 towards the 2,000 limit, and a hidden size cap stops "Zalgo" text from being unbounded. (`shared/src/noteText.ts`)
+
+**Accessibility**
+
+- **Keyboard and screen reader support:**
+  - a skip link, visible focus on everything, and tap targets of at least 44 px on phones
+  - a keyboard-friendly "More actions" menu (WAI-ARIA menu button pattern) and timeline markers
+  - spoken status messages for note actions and for the summary
+
+  (`web/src/App.tsx`, `web/src/components/MoreMenu.tsx`, `web/src/features/video/PinTimeline.tsx`, `web/src/pages/BookPage.tsx`)
+
+- **Reduced motion respected:** all motion is off when the reader asks for it. (`web/src/styles/base.css`)
+- **Automated axe checks:** on every screen, including the open menu, edit and delete states, and the summary card. (`web/src/a11y.test.tsx`)
+- **WCAG AA contrast in both themes:** checked by script over the design tokens. (`web/src/styles/tokens.css`)
+
+**Security**
+
+- **Strict CSP and security headers:** no inline scripts or styles anywhere, including the no-flash theme script and the per-book cover colours, plus the other Helmet headers. (`server/src/http/security.ts`)
+- **Unexpected input refused:** unknown fields such as `readerId` are rejected, input is type-checked before any query (no operator injection), and errors never include stack traces. (`server/src/http/validate.ts`, `server/src/http/errorHandler.ts`)
+- **Rate limits per visitor:** 300 API requests, 120 writes and 3 AI summaries a minute, with the standard `RATE_LIMITED` error. (`server/src/http/rateLimit.ts`)
+
+**AI summary safeguards**
+
+- **Only the notes:** the model gets this book's notes as JSON data, not the title. Instructions inside a note are treated as text, and the server keeps at most 5 bullets of 240 characters, shown as plain text. (`server/src/modules/summary/prompt.ts`, `bullets.ts`)
+- **Atomic 10-a-day counter with give-back:** kept in MongoDB, so it survives restarts and works across instances. A summary is given back if nothing reached the reader. (`server/src/modules/summary/usage.repo.ts`, `summary.routes.ts`)
+- **Timeouts and cancel:** 35 s to the first bullet and 50 s in total, sized from measured live calls. Stop or leaving the page ends the model call, and a cut-off summary keeps what arrived. (`server/src/modules/summary/summarise.ts`, `web/src/features/summary/useSummary.ts`)
+- **One diagnostic log line per summary:** timings to the first chunk and first bullet, chunks, bullets and finish reason; never note text or the key. (`server/src/modules/summary/summary.routes.ts`)
+- **Optional, server-only key:** the app works fully without it. `npm run try:summary` tries the real model with your key, outside the tests. (`server/src/config.ts`, `server/scripts/try-summary.ts`)
+
+**Design and UX**
+
+- **Pin timeline:** a marker under the video for each pinned note, which you can click or tab to in order to jump. (`web/src/features/video/PinTimeline.tsx`)
+- **Back link keeps the filter:** "Back to Fiction books" returns to the list you came from, even after a refresh. (`web/src/pages/BookPage.tsx`)
+- **Light/dark theme without a flash:** it follows the system setting, and a saved toggle overrides it. A pre-paint script keeps the CSP strict. (`web/public/theme-init.js`, `web/src/lib/theme.ts`)
+- **Generated covers:** a CSS-only cover per book with its own colour and pattern. No images, and no style attributes. (`web/src/lib/cover.ts`, `web/src/components/BookCover.tsx`)
+- **Reading-room design:** self-hosted fonts, skeleton loaders, friendly empty states, note counts and a "Pick up where you left off" card. (`web/src/styles/tokens.css`, `web/src/pages/BookListPage.tsx`)
+
+**Delivery and testing**
+
+- **377 automated tests:**
+  - 45 for the shared note rule
+  - 227 for the API, against a real in-memory MongoDB rather than mocks
+  - 105 for the UI
+
+  The AI model is faked at its boundary. (`*/src/**/*.test.ts*`, `server/test/`)
+
+- **Docker:** `docker compose up` runs the whole app with no `.env`. The image is 65 MB (as reported in CI), runs as non-root and has a healthcheck. (`Dockerfile`, `docker-compose.yml`)
+- **CI on every push:**
+  - typecheck, lint, format and all tests on Linux
+  - a Docker job that runs a 13-check HTTP smoke test against the compose stack, then restarts it and checks the data survived
+
+  (`.github/workflows/ci.yml`, `scripts/smoke-test.mjs`)
+
+- **Vercel deploy:** the server is bundled into one streaming function and static files are served from the CDN. (`scripts/build-vercel.mjs`)
 
 ## Repository layout
 
@@ -153,11 +222,11 @@ The AI summary works on the live URL. To try it locally, copy .env.example to .e
   - 502 `AI_REFUSED`
   - 504 `AI_TIMEOUT`
 
-  If no bullet arrives within 25 s, the call gives up. The whole answer must arrive within 45 s, inside Vercel's 60 s function limit.
+  If no bullet arrives within 35 s, the call gives up. The whole answer must arrive within 50 s, inside Vercel's 60 s function limit. These numbers come from live calls on the free tier: the wait before Google's first output ranged from 0.4 s to 15 s on the same settings, and once text started, the whole answer took well under a second.
 
-- **Model settings:** these are in `generationSettings` in `server/src/modules/summary/gemini.ts`.
-  - **Thinking:** Gemini 3 models are asked for minimal thinking (`thinkingLevel: MINIMAL`), because nothing streams while a model thinks and a summary of the reader's own notes needs no reasoning.
-  - **Output cap:** `maxOutputTokens` is 2048, because thinking tokens count towards that cap. Five bullets are about 200 tokens.
+- **Model settings (precautions):** these are in `generationSettings` in `server/src/modules/summary/gemini.ts`.
+  - **Thinking:** Gemini 3 models are asked for minimal thinking (`thinkingLevel: MINIMAL`). That's already the documented default for `gemini-3.5-flash-lite`, so this guards against a model change through `GEMINI_MODEL`.
+  - **Output cap:** `maxOutputTokens` is 2048, so thinking tokens, which count towards the cap, can never cut a 5-bullet answer short (about 200 tokens).
 - **Logs:** every model call logs one line with the book id, the model, the milliseconds to the first chunk and to the first bullet (`null` if none arrived), the total time, chunks and bullets received, and the model's finish reason. A failure is a warning that also gives the reason (`AI_TIMEOUT`, `AI_BUSY`, `AI_UNAVAILABLE` or `AI_REFUSED`) and, when Google answered with an error, its status and message. A success, or a stop by the reader, is an info line. Note text and the key are never logged.
 
 - **Streaming format:** once the first bullet is ready, the response is 200 `application/x-ndjson`, with one JSON event per line: `bullet` events, then `done` or `error`. If it fails halfway, the bullets already shown stay, and the page says it was cut off. The response is sent with `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, and each line is written as soon as it's ready.
@@ -199,7 +268,7 @@ Environment variables (Vercel project, Production and Preview):
 | `GEMINI_API_KEY` | your Gemini API key (optional)     | Turns on the AI summary. Without it, the rest of the app works                                             |
 | `GEMINI_MODEL`   | `gemini-3.5-flash-lite` (optional) | Only to use a different Gemini model                                                                       |
 
-The function's time limit is set to 60 s in `scripts/build-vercel.mjs`, with response streaming switched on (`supportsResponseStreaming`), so a streamed summary fits (its own limit is 45 s).
+The function's time limit is set to 60 s in `scripts/build-vercel.mjs`, with response streaming switched on (`supportsResponseStreaming`), so a streamed summary fits (its own limit is 50 s).
 
 ## Test
 
@@ -241,7 +310,9 @@ API tests run against a real MongoDB (`mongodb-memory-server`), not mocks. One i
 
 _Kept up to date as trade-offs are made._
 
-- **Everyone who opens the live link is the same demo reader.** There's no login, so all visitors share one set of notes and one saved video position per book. Each record still stores its reader id, so adding real accounts later means changing only the `readerContext` middleware.
+- **Everyone who opens the live link is the same demo reader.** There's no login, so all visitors share one set of notes and one saved video position per book, and a reviewer may see notes other people added.
+  - **Adding real accounts:** every record already stores a reader id, so real accounts would plug in by changing only the reader middleware (`server/src/http/readerContext.ts`) to take the id from the signed-in user instead of the fixed demo reader. No queries or data shapes would change.
+- **The 10 AI summaries a day are shared by everyone on the live link.** The 3-a-minute limit per visitor slows one person down, but enough visitors can still use up the day. The page then says when it resets (midnight India time).
 - **Unknown query parameters are rejected (400),** including cache-busters like `?_=123`. This is deliberate, to match the rule that unexpected input is refused rather than ignored.
 - **A database that is down when the server starts stops the process** (exit code 1). It doesn't start in a degraded state. If the database goes down while the server is running, requests get 503 `DATABASE_UNAVAILABLE` after about 3 s.
 - **Rate-limit counters are kept in memory per process.** That's fine for one server, but on a serverless host each instance counts separately.
@@ -256,7 +327,6 @@ _Kept up to date as trade-offs are made._
 - **The video has no captions.** The sample clip has no dialogue. A real course video would need a captions track.
 - **On Vercel, the CDN's headers for `/assets` and `/videos` are set in `scripts/build-vercel.mjs`, not by Helmet.** Those files never reach Express. The page itself, which is where the CSP matters, is always served by Express.
 - **Colour contrast is checked with a script over the token values,** not by the automated axe test (jsdom doesn't compute colours). Every pair meets WCAG AA in both themes. The worst cases are body text 11.6:1, muted text 5.3:1, accent and error text 6.0:1, tag text 6.2:1, input borders 3.3:1, and cover title text 7.6:1. Cover ornaments (frames and rules) are decorative and never carry text.
-- **The 10 AI summaries a day are shared by everyone on the live link.** The 3-a-minute limit per visitor slows one person down, but enough visitors can still use up the day. The page then says when it resets.
 - **On Gemini's free tier, Google may use the text sent to improve its products** (per Google's pricing page). That's fine for demo notes. Real reading notes would need the paid tier.
 - **The model is told to use only the notes, but no test can prove a real model always obeys.** The tests prove that the notes go only into the data part of the request and that the server's limits hold whatever the model returns. The wording of the bullets is still up to the model.
 - **Only the newest 100 notes (about 60,000 characters) are sent for a summary.** The page says when that happens.
