@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import { describe, expect, it } from "vitest";
 import { useFakeApi } from "./test/fakeApi";
@@ -49,6 +49,17 @@ describe("accessibility (axe)", () => {
     await chooseNoteAction(user, "Delete");
     expect(await violations()).toEqual([]);
   }, 20_000); // axe runs three times here, and it's slow in jsdom
+
+  it("AI summary card with a finished summary has no violations", async () => {
+    fake.current.addNote("walden", "A thought");
+    const { user } = renderApp("/books/walden");
+    const card = await screen.findByRole("region", { name: "AI summary" });
+    await user.click(
+      within(card).getByRole("button", { name: "Summarise my notes" }),
+    );
+    await within(card).findByText("Second point");
+    expect(await violations()).toEqual([]);
+  }, 20_000);
 
   it("not-found page has no violations", async () => {
     renderApp("/books/nope");

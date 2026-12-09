@@ -1,4 +1,11 @@
-import type { Book, ErrorBody, ErrorCode, Note } from "@bcn/shared";
+import type {
+  Book,
+  ErrorBody,
+  ErrorCode,
+  Note,
+  SummaryEvent,
+  SummaryUsage,
+} from "@bcn/shared";
 import { http, HttpResponse } from "msw";
 import { beforeEach } from "vitest";
 import { server } from "./server";
@@ -83,6 +90,10 @@ export interface FakeApi {
   /** Saved video position per book. */
   progress: Record<string, StoredProgress>;
   requests: RecordedRequest[];
+  /** What GET /api/summary/usage returns; POST /summary updates it. */
+  summaryUsage: SummaryUsage;
+  /** Bullets the default summary handler streams. */
+  summaryBullets: string[];
   addNote(bookId: string, text: string, pinnedAtSec?: number | null): Note;
   /** What POST /notes does: create, or replay the note already created with this key. */
   create(
@@ -105,6 +116,14 @@ export function createFakeApi(): {
     notes: [],
     progress: {},
     requests: [],
+    summaryUsage: {
+      configured: true,
+      limit: 10,
+      used: 0,
+      remaining: 10,
+      resetsAt: "2026-12-01T18:30:00.000Z",
+    },
+    summaryBullets: ["First point", "Second point"],
     addNote(bookId, text, pinnedAtSec = null) {
       const now = new Date((clock += 60_000)).toISOString();
       const note: Note = {
@@ -254,6 +273,37 @@ export function createFakeApi(): {
         applied,
       });
     }),
+    http.get("/api/summary/usage", async ({ request }) => {
+      await record(request);
+      return HttpResponse.json({ usage: api.summaryUsage });
+    }),
+    http.post("/api/books/:bookId/summary", async ({ request, params }) => {
+      await record(request);
+      const bookId = String(params.bookId);
+      if (!findBook(bookId)) return bookNotFound();
+      const notes = api.notes.filter((n) => n.bookId === bookId);
+      if (notes.length === 0) {
+        return errorJson(
+          422,
+          "NO_NOTES",
+          "Add a note first, then I can summarise it.",
+        );
+      }
+      const used = api.summaryUsage.used + 1;
+      api.summaryUsage = { ...api.summaryUsage, used, remaining: 10 - used };
+      return ndjson([
+        ...api.summaryBullets.map((text): SummaryEvent => ({
+          type: "bullet",
+          text,
+        })),
+        {
+          type: "done",
+          notesUsed: notes.length,
+          notesTotal: notes.length,
+          usage: api.summaryUsage,
+        },
+      ]);
+    }),
     http.patch(
       "/api/books/:bookId/notes/:noteId",
       async ({ request, params }) => {
@@ -304,4 +354,12 @@ export function useFakeApi(): { readonly current: FakeApi } {
       return ref.current;
     },
   };
+}
+
+/** A 200 NDJSON response with these events, one per line. */
+export function ndjson(events: SummaryEvent[]): Response {
+  return new HttpResponse(
+    events.map((e) => `${JSON.stringify(e)}\u{A}`).join(""),
+    { headers: { "Content-Type": "application/x-ndjson; charset=utf-8" } },
+  );
 }

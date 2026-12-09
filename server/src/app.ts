@@ -6,6 +6,7 @@ import { pinoHttp } from "pino-http";
 import { errorHandler, notFound } from "./http/errorHandler";
 import {
   createRateLimiters,
+  createSummaryRateLimiter,
   DEFAULT_RATE_LIMITS,
   type RateLimitOptions,
 } from "./http/rateLimit";
@@ -21,6 +22,11 @@ import { createNotesService } from "./modules/notes/notes.service";
 import { createProgressRepo } from "./modules/progress/progress.repo";
 import { createProgressRouter } from "./modules/progress/progress.routes";
 import { createProgressService } from "./modules/progress/progress.service";
+import type { SummaryModel } from "./modules/summary/model";
+import type { SummaryTimeouts } from "./modules/summary/summarise";
+import { createSummaryRouter } from "./modules/summary/summary.routes";
+import { createSummaryService } from "./modules/summary/summary.service";
+import { createUsageRepo } from "./modules/summary/usage.repo";
 
 export interface AppDeps {
   db: Db;
@@ -34,6 +40,10 @@ export interface AppDeps {
   webDir?: string;
   /** Injectable clock for tests. */
   now?: () => Date;
+  /** The AI summary model; omit or null when GEMINI_API_KEY isn't set. */
+  summaryModel?: SummaryModel | null;
+  /** Defaults: 15 s for the first bullet, 45 s in total. */
+  summaryTimeouts?: SummaryTimeouts;
 }
 
 /** Large enough for a 2,000-character note of multi-byte emoji, small otherwise. */
@@ -52,6 +62,8 @@ export function createApp({
   videoDir,
   webDir,
   now,
+  summaryModel = null,
+  summaryTimeouts,
 }: AppDeps): Express {
   const app = express();
   app.disable("x-powered-by");
@@ -82,14 +94,24 @@ export function createApp({
   // Wiring (manual dependency injection).
   const clock = now ? { now } : {};
   const booksService = createBooksService(createBooksRepo(db));
+  const notesRepo = createNotesRepo(db);
   const notesService = createNotesService({
-    repo: createNotesRepo(db),
+    repo: notesRepo,
     books: booksService,
     ...clock,
   });
   const progressService = createProgressService({
     repo: createProgressRepo(db),
     books: booksService,
+    ...clock,
+  });
+
+  const summaryService = createSummaryService({
+    model: summaryModel,
+    usage: createUsageRepo(db),
+    notes: notesRepo,
+    books: booksService,
+    ...(summaryTimeouts ? { timeouts: summaryTimeouts } : {}),
     ...clock,
   });
 
@@ -104,6 +126,9 @@ export function createApp({
   api.use(createBooksRouter(booksService));
   api.use(createNotesRouter(notesService));
   api.use(createProgressRouter(progressService));
+  api.use(
+    createSummaryRouter(summaryService, createSummaryRateLimiter(rateLimits)),
+  );
   app.use("/api", api);
 
   if (webDir) app.use(webApp(webDir));

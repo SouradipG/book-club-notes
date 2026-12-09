@@ -11,6 +11,8 @@ describe("loadConfig", () => {
       mongodbUri: URI,
       mongodbDb: "book-club-notes",
       trustProxyHops: 0,
+      geminiApiKey: undefined,
+      geminiModel: "gemini-3.5-flash-lite",
     });
   });
 
@@ -23,6 +25,8 @@ describe("loadConfig", () => {
           "mongodb+srv://user:pass@cluster0.example.net/?retryWrites=true",
         MONGODB_DB: "bcn_prod",
         TRUST_PROXY: "1",
+        GEMINI_API_KEY: "test-key-123",
+        GEMINI_MODEL: "gemini-3.8-flash",
       }),
     ).toEqual({
       port: 8080,
@@ -31,6 +35,8 @@ describe("loadConfig", () => {
         "mongodb+srv://user:pass@cluster0.example.net/?retryWrites=true",
       mongodbDb: "bcn_prod",
       trustProxyHops: 1,
+      geminiApiKey: "test-key-123",
+      geminiModel: "gemini-3.8-flash",
     });
   });
 
@@ -49,5 +55,20 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ MONGODB_URI: URI, ...overrides })).toThrow(
       message,
     );
+  });
+
+  it("treats an empty or blank GEMINI_API_KEY as not set (as in .env.example)", () => {
+    expect(
+      loadConfig({ MONGODB_URI: URI, GEMINI_API_KEY: "" }).geminiApiKey,
+    ).toBeUndefined();
+    expect(
+      loadConfig({ MONGODB_URI: URI, GEMINI_API_KEY: "   " }).geminiApiKey,
+    ).toBeUndefined();
+  });
+
+  it("rejects a GEMINI_MODEL that isn't a model id", () => {
+    expect(() =>
+      loadConfig({ MONGODB_URI: URI, GEMINI_MODEL: "../../evil" }),
+    ).toThrow(/GEMINI_MODEL must be a model id/);
   });
 });

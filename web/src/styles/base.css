@@ -1547,6 +1547,117 @@ input.switch:disabled {
   margin-top: var(--space-3);
 }
 
+/* ---------- AI summary ---------- */
+
+.book-side {
+  display: grid;
+  gap: var(--space-6);
+  align-content: start;
+  min-width: 0;
+}
+
+.summary-card {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* A thin accent ribbon, like the header's. */
+.summary-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--gold));
+}
+
+@media (min-width: 40rem) {
+  .summary-card {
+    padding: var(--space-5);
+  }
+}
+
+.summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.summary-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.summary-head h2 .icon {
+  color: var(--accent);
+}
+
+.summary-intro,
+.summary-foot {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.summary-bullets {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary-bullets li {
+  position: relative;
+  padding-left: var(--space-5);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  animation: rise 240ms var(--ease) both;
+}
+
+.summary-bullets li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 0.3rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.summary-pending {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.summary-pending p {
+  margin: 0;
+}
+
+.summary-warning,
+.summary-error {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  font-size: var(--text-sm);
+}
+
+.summary-card .actions {
+  padding-top: var(--space-1);
+}
+
 /* ---------- Motion ---------- */
 
 @keyframes rise {

@@ -62,6 +62,13 @@ const isOffline = () =>
 const offlineError = () =>
   new ApiError(0, "OFFLINE", "You're offline. Check your connection.");
 
+const networkError = () =>
+  new ApiError(
+    0,
+    "NETWORK_ERROR",
+    "Can't reach the server. Check your connection and try again.",
+  );
+
 const unexpected = (status: number) =>
   new ApiError(
     status,
@@ -121,13 +128,7 @@ export async function apiFetch<T>(
     }
     if (signal?.aborted) throw err; // the caller cancelled: not a failure
     if (err instanceof ApiError) throw err;
-    throw isOffline()
-      ? offlineError()
-      : new ApiError(
-          0,
-          "NETWORK_ERROR",
-          "Can't reach the server. Check your connection and try again.",
-        );
+    throw isOffline() ? offlineError() : networkError();
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", forwardAbort);
@@ -148,14 +149,45 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     throw unexpected(response.status);
   }
 
-  if (!response.ok) {
-    if (isErrorBody(body)) {
-      const { code, message, field } = body.error;
-      throw new ApiError(response.status, code, message, field ?? null);
-    }
-    throw unexpected(response.status);
-  }
+  if (!response.ok) throw toApiError(response.status, body);
   return body as T;
+}
+
+function toApiError(status: number, body: unknown): ApiError {
+  if (isErrorBody(body)) {
+    const { code, message, field } = body.error;
+    return new ApiError(status, code, message, field ?? null);
+  }
+  return unexpected(status);
+}
+
+/**
+ * Start a streamed POST (the AI summary). Resolves with the response once it
+ * is 200, so the caller can read its body as it arrives; an error status is
+ * turned into an ApiError like apiFetch does. No overall timeout here: the
+ * server bounds the stream (45 s), and the caller can abort.
+ */
+export async function openStream(
+  path: string,
+  { signal, accept }: { signal: AbortSignal; accept: string },
+): Promise<Response> {
+  if (isOffline()) throw offlineError();
+  let response: Response;
+  try {
+    response = await fetch(new URL(path, window.location.origin), {
+      method: "POST",
+      headers: { Accept: `${accept}, application/json` },
+      signal,
+    });
+  } catch (err) {
+    if (signal.aborted) throw err;
+    throw isOffline() ? offlineError() : networkError();
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    throw toApiError(response.status, body);
+  }
+  return response;
 }
 
 /**

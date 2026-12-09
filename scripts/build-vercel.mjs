@@ -70,7 +70,8 @@ await build({
     "kerberos",
     "@mongodb-js/zstd",
     "@aws-sdk/credential-providers",
-    "gcp-metadata",
+    // Not gcp-metadata: MongoDB loads it only optionally, but the Gemini SDK's
+    // auth library requires it at load time, so it must be bundled.
     "snappy",
     "socks",
     "aws4",
@@ -98,7 +99,12 @@ await writeFile(
       runtime: "nodejs24.x",
       handler: "index.mjs",
       launcherType: "Nodejs",
-      maxDuration: 10,
+      // Long enough for a streamed AI summary (its own timeouts are 15 s to
+      // the first bullet and 45 s in total). Hobby allows up to 300 s.
+      maxDuration: 60,
+      // Send each written chunk to the browser as it's produced, instead of
+      // buffering the whole response (the summary streams NDJSON lines).
+      supportsResponseStreaming: true,
     },
     null,
     2,

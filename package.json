@@ -19,7 +19,8 @@
     "test": "npm run test --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "try:summary": "npm run try:summary -w server"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

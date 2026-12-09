@@ -57,7 +57,12 @@ describe("rate limiting", () => {
 
   it("returns 429 RATE_LIMITED in the standard shape after the general limit", async () => {
     const app = ctx.makeApp({
-      rateLimits: { windowMs: 60_000, generalLimit: 3, writeLimit: 100 },
+      rateLimits: {
+        windowMs: 60_000,
+        generalLimit: 3,
+        writeLimit: 100,
+        summaryLimit: 100,
+      },
     });
     for (let i = 0; i < 3; i++) {
       const ok = await request(app).get("/api/books");
@@ -71,7 +76,12 @@ describe("rate limiting", () => {
 
   it("has a tighter limit for writes that doesn't block reads", async () => {
     const app = ctx.makeApp({
-      rateLimits: { windowMs: 60_000, generalLimit: 100, writeLimit: 2 },
+      rateLimits: {
+        windowMs: 60_000,
+        generalLimit: 100,
+        writeLimit: 2,
+        summaryLimit: 100,
+      },
     });
     const write = () =>
       request(app).post("/api/books/walden/notes").send({ text: "hi" });
@@ -90,7 +100,12 @@ describe("rate limiting", () => {
   it("counts each client separately behind a trusted proxy (TRUST_PROXY=1)", async () => {
     const app = ctx.makeApp({
       trustProxyHops: 1,
-      rateLimits: { windowMs: 60_000, generalLimit: 1, writeLimit: 100 },
+      rateLimits: {
+        windowMs: 60_000,
+        generalLimit: 1,
+        writeLimit: 100,
+        summaryLimit: 100,
+      },
     });
     const from = (ip: string) =>
       request(app).get("/api/books").set("X-Forwarded-For", ip);
@@ -103,7 +118,12 @@ describe("rate limiting", () => {
 
   it("does not rate-limit the video", async () => {
     const app = ctx.makeApp({
-      rateLimits: { windowMs: 60_000, generalLimit: 1, writeLimit: 1 },
+      rateLimits: {
+        windowMs: 60_000,
+        generalLimit: 1,
+        writeLimit: 1,
+        summaryLimit: 100,
+      },
     });
     for (let i = 0; i < 3; i++) {
       expect(

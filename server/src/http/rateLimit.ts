@@ -11,6 +11,12 @@ export interface RateLimitOptions {
   generalLimit: number;
   /** Max state-changing requests (POST/PUT/PATCH/DELETE) per client IP per window. */
   writeLimit: number;
+  /**
+   * Max AI summary requests per client IP per window. The 10-a-day allowance
+   * is shared by every visitor, so this stops one visitor using it all up in
+   * a few seconds.
+   */
+  summaryLimit: number;
 }
 
 /**
@@ -21,6 +27,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitOptions = {
   windowMs: 60_000,
   generalLimit: 300,
   writeLimit: 120,
+  summaryLimit: 3,
 };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -63,4 +70,18 @@ export function createRateLimiters(
       skip: (req) => SAFE_METHODS.has(req.method),
     }),
   ];
+}
+
+/** Only on the summary endpoint, on top of the general and write limits. */
+export function createSummaryRateLimiter(
+  options: RateLimitOptions,
+): RequestHandler {
+  return rateLimit({
+    windowMs: options.windowMs,
+    limit: options.summaryLimit,
+    identifier: "summary",
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: rejectWithStandardError,
+  });
 }

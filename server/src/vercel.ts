@@ -6,6 +6,7 @@ import { createMongoClient } from "./db/client";
 import { ensureIndexes } from "./db/indexes";
 import { seedBooks } from "./db/seed";
 import { createLogger } from "./logger";
+import { createGeminiModel } from "./modules/summary/gemini";
 
 /**
  * Vercel Function entry point (bundled by scripts/build-vercel.mjs).
@@ -19,6 +20,13 @@ const config = loadConfig(process.env);
 const logger = createLogger(config);
 const client = createMongoClient(config.mongodbUri);
 const db = client.db(config.mongodbDb);
+const summaryModel = config.geminiApiKey
+  ? createGeminiModel({
+      apiKey: config.geminiApiKey,
+      model: config.geminiModel,
+      logger,
+    })
+  : null;
 
 // index.html ships next to this file in the function bundle; the rest of the
 // built app and the video are served by Vercel's CDN.
@@ -27,6 +35,7 @@ const app = createApp({
   db,
   logger,
   trustProxyHops: config.trustProxyHops,
+  summaryModel,
   webDir,
 });
 

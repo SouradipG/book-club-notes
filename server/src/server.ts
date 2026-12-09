@@ -7,11 +7,20 @@ import { createMongoClient } from "./db/client";
 import { ensureIndexes } from "./db/indexes";
 import { seedBooks } from "./db/seed";
 import { createLogger } from "./logger";
+import { createGeminiModel } from "./modules/summary/gemini";
 
 /** Process entry point: connect, prepare the DB, listen, shut down cleanly. */
 const config = loadConfig(process.env);
 const logger = createLogger(config);
 const client = createMongoClient(config.mongodbUri);
+// Optional: without a key the app works and the summary says AI isn't set up.
+const summaryModel = config.geminiApiKey
+  ? createGeminiModel({
+      apiKey: config.geminiApiKey,
+      model: config.geminiModel,
+      logger,
+    })
+  : null;
 const videoDir = fileURLToPath(new URL("../assets/video", import.meta.url));
 // Serve the built web app too when it exists (`npm run build`), so one process
 // runs the whole thing on one origin. In development Vite serves the app instead.
@@ -30,9 +39,15 @@ try {
     db,
     logger,
     trustProxyHops: config.trustProxyHops,
+    summaryModel,
     videoDir,
     ...(webDir ? { webDir } : {}),
   });
+  logger.info(
+    summaryModel
+      ? `AI summary on (model ${summaryModel.name})`
+      : "AI summary off: GEMINI_API_KEY is not set",
+  );
   const server = app.listen(config.port, () => {
     logger.info(
       webDir

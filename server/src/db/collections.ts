@@ -35,6 +35,16 @@ export interface ProgressDoc {
   updatedAt: Date;
 }
 
+/** AI summaries used per reader per allowance day (see modules/summary/day.ts). */
+export interface AiUsageDoc {
+  readerId: string;
+  /** "2026-12-09": the day in India Standard Time. */
+  day: string;
+  count: number;
+  /** For the TTL index: old days are deleted automatically. */
+  expiresAt: Date;
+}
+
 export const booksCollection = (db: Db): Collection<BookDoc> =>
   db.collection<BookDoc>("books");
 
@@ -43,3 +53,6 @@ export const notesCollection = (db: Db): Collection<NoteDoc> =>
 
 export const progressCollection = (db: Db): Collection<ProgressDoc> =>
   db.collection<ProgressDoc>("progress");
+
+export const aiUsageCollection = (db: Db): Collection<AiUsageDoc> =>
+  db.collection<AiUsageDoc>("aiUsage");

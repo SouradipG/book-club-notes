@@ -1,5 +1,9 @@
 import { type Db, MongoServerError } from "mongodb";
-import { notesCollection, progressCollection } from "./collections";
+import {
+  aiUsageCollection,
+  notesCollection,
+  progressCollection,
+} from "./collections";
 
 /**
  * Indexes that the app's correctness depends on, not just its speed. Uniqueness
@@ -29,6 +33,16 @@ export async function ensureIndexes(db: Db): Promise<void> {
         name: "progress_reader_book_unique",
         unique: true,
       },
+    ]),
+    aiUsageCollection(db).createIndexes([
+      // One counter per (reader, day): the daily limit is enforced atomically.
+      {
+        key: { readerId: 1, day: 1 },
+        name: "ai_usage_reader_day_unique",
+        unique: true,
+      },
+      // Old days are removed by MongoDB once expiresAt passes.
+      { key: { expiresAt: 1 }, name: "ai_usage_ttl", expireAfterSeconds: 0 },
     ]),
   ]);
 }

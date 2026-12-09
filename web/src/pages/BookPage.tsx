@@ -10,6 +10,7 @@ import { SkeletonLines } from "../components/QueryState";
 import { NewNote } from "../features/notes/NewNote";
 import { NotesList } from "../features/notes/NotesList";
 import { useNotes } from "../features/notes/useNotes";
+import { SummaryCard } from "../features/summary/SummaryCard";
 import { PinTimeline } from "../features/video/PinTimeline";
 import {
   PlayerContext,
@@ -96,7 +97,10 @@ function BookDetail({ book }: { book: Book }) {
             />
             <NewNote ctl={notes} />
           </div>
-          <NotesList ctl={notes} />
+          <div className="book-side">
+            <SummaryCard bookId={book.id} />
+            <NotesList ctl={notes} />
+          </div>
         </div>
         {/* One status message for every note action, shown as a toast. */}
         <p role="status" className="toast">

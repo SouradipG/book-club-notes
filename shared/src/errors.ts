@@ -15,6 +15,14 @@ export const ERROR_CODES = [
   "RATE_LIMITED",
   "IDEMPOTENCY_KEY_REUSED",
   "INTERNAL_ERROR",
+  // AI summary
+  "AI_NOT_CONFIGURED",
+  "NO_NOTES",
+  "AI_LIMIT_REACHED",
+  "AI_BUSY",
+  "AI_UNAVAILABLE",
+  "AI_REFUSED",
+  "AI_TIMEOUT",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

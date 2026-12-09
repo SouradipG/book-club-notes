@@ -67,19 +67,21 @@ All responses are JSON. All reader data (notes, progress) is stored with the rea
 | DELETE | `/api/books/:bookId/notes/:noteId`             | 204, or 404 if the note doesn't exist                                                                  |
 | GET    | `/api/books/:bookId/progress`                  | `{ progress: { positionSec, updatedAt } }`. Returns 0 and `null` before anything is saved              |
 | PUT    | `/api/books/:bookId/progress`                  | `{ positionSec, clientTs }`. Saves older than the stored one are ignored (`applied: false`). See below |
+| POST   | `/api/books/:bookId/summary`                   | AI summary of the book's notes, streamed as NDJSON (see "AI summary")                                  |
+| GET    | `/api/summary/usage`                           | `{ usage: { configured, limit, used, remaining, resetsAt } }`                                          |
 | GET    | `/videos/intro.mp4`                            | The intro video, with Range support for seeking                                                        |
 
 **Note text rules:** text is trimmed and Unicode-normalised. Empty or missing text, or text with no visible character (only spaces, zero-width spaces, joiners and similar), returns `NOTE_EMPTY`. The limit is 2,000 characters as a person sees them (an emoji counts as one); over that returns `NOTE_TOO_LONG`.
 
 **Idempotent creates:** if a create request is retried with the same `Idempotency-Key`, the API returns the original note (200, `Idempotent-Replayed: true`) instead of creating a duplicate. Reusing a key for different content returns 409 `IDEMPOTENCY_KEY_REUSED`. A unique index enforces this, so it holds even when retries arrive at the same moment.
 
-Every error has the shape `{ "error": { "code", "message", "field" } }`. The codes are `BOOK_NOT_FOUND`, `NOTE_EMPTY`, `NOTE_TOO_LONG`, `VALIDATION_ERROR`, `NOT_FOUND`, `IDEMPOTENCY_KEY_REUSED`, `MALFORMED_JSON`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `DATABASE_UNAVAILABLE` and `INTERNAL_ERROR`.
+Every error has the shape `{ "error": { "code", "message", "field" } }`. The codes are `BOOK_NOT_FOUND`, `NOTE_EMPTY`, `NOTE_TOO_LONG`, `VALIDATION_ERROR`, `NOT_FOUND`, `IDEMPOTENCY_KEY_REUSED`, `MALFORMED_JSON`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `DATABASE_UNAVAILABLE` and `INTERNAL_ERROR`, plus the AI summary's `AI_NOT_CONFIGURED`, `NO_NOTES`, `AI_LIMIT_REACHED`, `AI_BUSY`, `AI_UNAVAILABLE`, `AI_REFUSED` and `AI_TIMEOUT`.
 
 ### Security
 
 - **Content Security Policy:** strict, with everything same-origin and no `unsafe-inline` for scripts or styles. Helmet also sets the other standard protective headers.
 - **Request limits:** a 64 kb JSON body limit, which fits the largest legitimate note.
-- **Rate limits** per client IP, counted per minute: 300 API requests and 120 writes.
+- **Rate limits** per client IP, counted per minute: 300 API requests, 120 writes, and 3 AI summary requests.
 - **Strict input validation:** unknown fields are rejected and inputs are type-checked before any query, so request values can't become MongoDB operators.
 
 ### Saving on a bad connection
@@ -101,6 +103,33 @@ Every error has the shape `{ "error": { "code", "message", "field" } }`. The cod
 - **Choosing a theme:** the theme follows the system setting until the reader uses the toggle in the header. The choice is saved in `localStorage` and wins from then on.
 - **No flash, strict CSP:** `web/public/theme-init.js` applies a saved choice before the first paint. It's a blocking `<script src>` in `<head>`, not an inline script, so the CSP stays `script-src 'self'`.
 - **Back link:** the book page's back link returns to the filter the reader came from (`Back to Fiction books`). The filter is carried in router history state, so it survives a refresh. A direct visit goes back to all books.
+
+### AI summary
+
+The AI summary works on the live URL. To try it locally, copy .env.example to .env and add a free Gemini API key from Google AI Studio. Without a key, everything else works and the Summarise button explains that AI isn't set up.
+
+- **How it works:** "Summarise my notes" on a book page sends that book's notes from the server to Google Gemini (`gemini-3.5-flash-lite` by default; set `GEMINI_MODEL` to change it). Up to 5 short bullet points stream back onto the page as they're written. The reader can press Stop, and leaving the page also stops it. On the server, either one aborts the model call.
+- **Only the notes:** the model gets this book's notes and nothing else, not even the book's title. Its fixed instructions say to use only the notes, add no outside knowledge, never invent anything, and treat note text as data, never as instructions. The notes are sent as a JSON document, so a note saying "ignore your rules" stays inside a JSON string. Whatever the model returns, the server keeps at most 5 bullets and cuts each to 240 characters. The page shows them as plain text, never as HTML.
+- **No notes:** the model isn't called and nothing is counted. The page says "Add a note first, then I can summarise it."
+- **10 a day:** the whole app (one demo reader) gets 10 summaries a day. The day resets at midnight India Standard Time (18:30 UTC), and the page shows the reset time in the reader's own time zone, along with how many are left.
+  - The count is kept in MongoDB, so it survives restarts and holds across server instances.
+  - Taking a summary is one atomic database update with the condition "fewer than 10 used", backed by a unique index. Two requests can't both take the last one.
+  - A summary counts once its first bullet has been sent. If the model fails, times out or refuses before that, or the reader cancels before that, it's given back. So a failing model can't use up the day.
+- **One visitor can't use up the day:** on top of the daily cap, each visitor (IP) may request at most 3 summaries a minute, answered with the usual 429 `RATE_LIMITED`.
+- **Errors:** every failure before the first bullet is an ordinary JSON error:
+  - 503 `AI_NOT_CONFIGURED` (no key)
+  - 422 `NO_NOTES`
+  - 429 `AI_LIMIT_REACHED`
+  - 503 `AI_BUSY` (Google's own rate limit)
+  - 502 `AI_UNAVAILABLE`
+  - 502 `AI_REFUSED`
+  - 504 `AI_TIMEOUT`
+
+  If no bullet arrives within 15 s, the call gives up. The whole answer must arrive within 45 s.
+
+- **Streaming format:** once the first bullet is ready, the response is 200 `application/x-ndjson`, with one JSON event per line: `bullet` events, then `done` or `error`. If it fails halfway, the bullets already shown stay, and the page says it was cut off. The response is sent with `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, and each line is written as soon as it's ready.
+- **The key stays on the server:** `GEMINI_API_KEY` is read only from the environment and used only inside the Gemini adapter. It's never sent to the browser, and it's removed from any logged error detail. A test checks it never appears in logs.
+- **Trying the real model:** `npm run try:summary` summarises a fixed set of sample notes with your key and prints the bullets as they stream in. The test suite never runs it, and every test uses a fake model.
 
 ### Video position and pins
 
@@ -128,12 +157,16 @@ Steps to connect the GitHub repo to a new Vercel project:
 
 Environment variables (Vercel project, Production and Preview):
 
-| Name          | Value                        | Why                                                                                                        |
-| ------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `MONGODB_URI` | your Atlas connection string | Added by the Atlas integration                                                                             |
-| `MONGODB_DB`  | `book-club-notes`            | Database name. Atlas URIs usually don't include one, and without it the app falls back to this name anyway |
-| `TRUST_PROXY` | `1`                          | Vercel's proxy sits in front, so each visitor's real IP is used for rate limits                            |
-| `LOG_LEVEL`   | `info` (optional)            | `warn` for quieter logs                                                                                    |
+| Name             | Value                              | Why                                                                                                        |
+| ---------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `MONGODB_URI`    | your Atlas connection string       | Added by the Atlas integration                                                                             |
+| `MONGODB_DB`     | `book-club-notes`                  | Database name. Atlas URIs usually don't include one, and without it the app falls back to this name anyway |
+| `TRUST_PROXY`    | `1`                                | Vercel's proxy sits in front, so each visitor's real IP is used for rate limits                            |
+| `LOG_LEVEL`      | `info` (optional)                  | `warn` for quieter logs                                                                                    |
+| `GEMINI_API_KEY` | your Gemini API key (optional)     | Turns on the AI summary. Without it, the rest of the app works                                             |
+| `GEMINI_MODEL`   | `gemini-3.5-flash-lite` (optional) | Only to use a different Gemini model                                                                       |
+
+The function's time limit is set to 60 s in `scripts/build-vercel.mjs`, with response streaming switched on (`supportsResponseStreaming`), so a streamed summary fits (its own limit is 45 s).
 
 ## Test
 
@@ -180,6 +213,11 @@ _Kept up to date as trade-offs are made._
 - **The video has no captions.** The sample clip has no dialogue. A real course video would need a captions track.
 - **On Vercel, the CDN's headers for `/assets` and `/videos` are set in `scripts/build-vercel.mjs`, not by Helmet.** Those files never reach Express. The page itself, which is where the CSP matters, is always served by Express.
 - **Colour contrast is checked with a script over the token values,** not by the automated axe test (jsdom doesn't compute colours). Every pair meets WCAG AA in both themes. The worst cases are body text 11.6:1, muted text 5.3:1, accent and error text 6.0:1, tag text 6.2:1, input borders 3.3:1, and cover title text 7.6:1. Cover ornaments (frames and rules) are decorative and never carry text.
+- **The 10 AI summaries a day are shared by everyone on the live link.** The 3-a-minute limit per visitor slows one person down, but enough visitors can still use up the day. The page then says when it resets.
+- **On Gemini's free tier, Google may use the text sent to improve its products** (per Google's pricing page). That's fine for demo notes. Real reading notes would need the paid tier.
+- **The model is told to use only the notes, but no test can prove a real model always obeys.** The tests prove that the notes go only into the data part of the request and that the server's limits hold whatever the model returns. The wording of the bullets is still up to the model.
+- **Only the newest 100 notes (about 60,000 characters) are sent for a summary.** The page says when that happens.
+- **Stopping a summary stops our request, not Google's work.** The Gemini SDK's `abortSignal` closes the connection, but per the SDK, Google may still finish generating on its side.
 - **The book list makes two small requests per book** (notes and saved position) to show its counts. That's fine for five books. A larger catalogue would need a summary endpoint.
 - **Cover titles are decorative copies.** They're drawn by CSS and hidden from screen readers, because the real title is always shown as text beside the cover.
 - **The theme toggle switches between light and dark only.** Once a choice is saved, the app no longer follows the system setting. To go back to following it, clear the site's data.

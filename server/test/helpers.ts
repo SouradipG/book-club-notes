@@ -18,6 +18,7 @@ const TEST_RATE_LIMITS = {
   windowMs: 60_000,
   generalLimit: 10_000,
   writeLimit: 10_000,
+  summaryLimit: 10_000,
 };
 
 type AppOverrides = Omit<AppDeps, "db" | "logger">;
