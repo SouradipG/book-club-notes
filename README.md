@@ -32,7 +32,7 @@ _Added in phase 1._
 
 ```powershell
 npm run typecheck   # strict type check across all packages
-npm test            # all test suites (none yet)
+npm test            # all test suites (Vitest)
 npm run lint
 npm run format:check
 ```
@@ -40,6 +40,9 @@ npm run format:check
 ## Known limitations
 
 _Kept up to date as trade-offs are made._
+
+- **Note length is counted in grapheme clusters** (`Intl.Segmenter`), so a browser with an older Unicode/ICU version may count a very new emoji differently from the server. The server's count is final.
+- **Only whitespace is trimmed.** Invisible non-whitespace characters such as a zero-width space (U+200B) count as content, so a note containing only those is accepted.
 
 ## Credits
 
