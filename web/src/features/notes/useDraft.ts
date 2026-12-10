@@ -10,7 +10,10 @@ import {
 export interface DraftState {
   text: string;
   pinnedAtSec: number | null;
-  /** True if unsaved text from an earlier visit was restored. */
+  /**
+   * True if unsaved text from an earlier visit was restored, until that text
+   * (or what it became) is saved: clear() resets it.
+   */
   restored: boolean;
   setText(text: string): void;
   setPin(seconds: number | null): void;
@@ -41,6 +44,7 @@ export function useDraft(storageKey: string, initialText: string): DraftState {
     };
   });
   const [draft, setDraft] = useState<Draft>(initial.draft);
+  const [restored, setRestored] = useState(initial.restored);
   // Mirrors state synchronously, so ensureKey works within the same event.
   const current = useRef<Draft>(initial.draft);
 
@@ -58,7 +62,7 @@ export function useDraft(storageKey: string, initialText: string): DraftState {
   return {
     text: draft.text,
     pinnedAtSec: draft.pinnedAtSec ?? null,
-    restored: initial.restored,
+    restored,
     setText: (text) => update({ ...withoutKey(current.current), text }),
     setPin: (seconds) => {
       const next = withoutKey(current.current);
@@ -77,6 +81,7 @@ export function useDraft(storageKey: string, initialText: string): DraftState {
       clearDraft(storageKey);
       current.current = { text: initialText };
       setDraft(current.current);
+      setRestored(false); // the restored text has been saved
     },
   };
 }

@@ -8,7 +8,7 @@ import {
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REQUEST_TIMEOUT_MS } from "../../api/client";
-import { draftKeys, loadDraft } from "../../lib/drafts";
+import { draftKeys, loadDraft, saveDraft } from "../../lib/drafts";
 import { errorJson, useFakeApi } from "../../test/fakeApi";
 import { chooseNoteAction } from "../../test/menu";
 import { setBrowserOnline, useBrowserOnline } from "../../test/network";
@@ -61,6 +61,24 @@ describe("adding a note", () => {
     await openBook();
     expect(newNoteBox()).toHaveValue("Half-written thought");
     expect(screen.getByText("Restored your unsaved text.")).toBeInTheDocument();
+  });
+
+  it("hides 'Restored your unsaved text.' once the restored draft is saved", async () => {
+    saveDraft(NEW_DRAFT, { text: "Left over from a failed save" });
+    const { user } = await openBook();
+    expect(newNoteBox()).toHaveValue("Left over from a failed save");
+    expect(screen.getByText("Restored your unsaved text.")).toBeInTheDocument();
+
+    await user.click(addButton());
+    expect(
+      await screen.findByText("Left over from a failed save", {
+        selector: ".note-text",
+      }),
+    ).toBeInTheDocument();
+    expect(newNoteBox()).toHaveValue("");
+    expect(
+      screen.queryByText("Restored your unsaved text."),
+    ).not.toBeInTheDocument();
   });
 
   it("never throws away the text when a save fails, and says so", async () => {
@@ -373,6 +391,32 @@ describe("editing a note", () => {
       await screen.findByRole("textbox", { name: "Edit note" }),
     ).toHaveValue("Unsaved edit");
     expect(screen.getByText("Restored your unsaved text.")).toBeInTheDocument();
+  });
+
+  it("doesn't show 'Restored' again after a restored edit is saved", async () => {
+    const note = fake.current.addNote("walden", "Original text");
+    saveDraft(draftKeys.editNote("walden", note.id), { text: "Restored edit" });
+    const { user } = await openBook();
+    // The editor reopens on its own with the restored edit.
+    const box = await screen.findByRole("textbox", { name: "Edit note" });
+    expect(box).toHaveValue("Restored edit");
+    expect(screen.getByText("Restored your unsaved text.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText("Restored edit", { selector: ".note-text" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Restored your unsaved text."),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("textbox", { name: "Edit note" })).toHaveValue(
+      "Restored edit",
+    );
+    expect(
+      screen.queryByText("Restored your unsaved text."),
+    ).not.toBeInTheDocument();
   });
 
   it("discards the edit draft on cancel", async () => {
