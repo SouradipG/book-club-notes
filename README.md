@@ -338,6 +338,16 @@ _Kept up to date as trade-offs are made._
 - **Note length is counted in grapheme clusters** (`Intl.Segmenter`), so a browser with an older Unicode/ICU version may count a very new emoji differently from the server. The server's count is final.
 - **"Visible" is a fixed list of invisible character classes:** Unicode whitespace, default-ignorable code points (zero-width spaces, joiners, Hangul fillers and similar), format and control characters, and the braille blank. A character a font simply can't draw, or a lone combining mark, still counts as visible. Invisible characters inside real text are kept as typed, and only surrounding whitespace is trimmed.
 
+## Future work
+
+- **Keep the last AI summary per book.** A summary lives only in the page, so a refresh, another tab or another browser loses it. It still counts towards the 10 a day, so getting it back costs another one.
+  - **What to save:** the last summary per book on the server, together with a fingerprint of the notes it was made from. That could be a hash of the note ids, texts and pins, or the newest note's `updatedAt` plus the note count.
+  - **Notes unchanged:** when the book page opens, show the saved summary straight away, with no model call and nothing counted. A "Regenerate" button is there for anyone who wants a fresh one.
+  - **Notes changed:** show the old summary marked "Your notes changed since this summary", and ask the reader to press Summarise for a new one.
+  - **Why it matters:** it saves the shared daily allowance, makes the page faster, and keeps the summary consistent with the notes it describes.
+- **Real accounts in place of the shared demo reader:** only the reader middleware would change. See "Known limitations".
+- **A summary endpoint for the book list:** one request for every book's note count and saved position, instead of two per book. See "Known limitations".
+
 ## Credits
 
 The intro video is a clip from _Big Buck Bunny_ © Blender Foundation, licensed CC BY 3.0 (https://peach.blender.org). It's hosted with the app at `/videos/intro.mp4`.
