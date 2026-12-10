@@ -4209,15 +4209,15 @@
 ● Web Search("Gemini API free tier models available new API key December 2026")
   ⎿  Did 1 search in 8s
 
-  Called Vercel, ran 1 shell command (ctrl+o to expand)
+  Called claude_ai_Vercel, ran 1 shell command (ctrl+o to expand)
 
 ● The blog sources disagree, so I'll read Google's own pages, and Vercel's
   limits page, directly.
 
 ● 2 web-fetch agents finished (ctrl+o to expand)
-   ├ Read Gemini pricing and models · 6 tool uses · 50.6k tokens
+   ├ Read Gemini pricing and models
    │ ⎿  Done
-   └ Read Vercel function limits · 2 tool uses · 3.5k tokens
+   └ Read Vercel function limits
      ⎿  Done
 
 › Message from web-fetch
@@ -4538,7 +4538,7 @@
 ● Starting with the two open questions: the Build Output API streaming setting
   and the SDK's cancel option.
 
-  Called Vercel, ran 1 shell command (ctrl+o to expand)
+  Called claude_ai_Vercel, ran 1 shell command (ctrl+o to expand)
 
 ● The SDK has an abortSignal option; checking which config object it belongs to.
   Meanwhile I'll read the Build Output API reference for the full function
@@ -4547,7 +4547,8 @@
   Ran 1 shell command (ctrl+o to expand)
 
 ● web-fetch(Read BOA function config)
-  ⎿  Received 4.1KB
+  ⎿  Done (2 tool uses · 20k tokens · 12s)
+  (ctrl+o to expand)
 
 ● Confirmed: supportsResponseStreaming: true exists in the function config. The
   docs give no default, so I'll set it explicitly. Now checking where
@@ -4924,7 +4925,8 @@
   Ran 1 shell command (ctrl+o to expand)
 
 ● web-fetch(Read Gemini thinking docs)
-  ⎿  Received 148 bytes
+  ⎿  Done (2 tool uses · 25.2k tokens · 14s)
+  (ctrl+o to expand)
 
 › Message from web-fetch
   Sources read: https://ai.google.dev/gemini-api/docs/thinking returned a 301 to
@@ -5308,7 +5310,7 @@
 ● The README doesn't record the live URL yet. I'll look it up read-only in your
   Vercel account rather than guess:
 
-  Called Vercel 2 times (ctrl+o to expand)
+  Called claude_ai_Vercel 2 times (ctrl+o to expand)
 
 ● The live URL is https://book-club-notes.vercel.app. Now the README edits:
 
@@ -5477,19 +5479,34 @@
   escapes kept exact code points, yet held 8 literal characters, and Claude
   replaced them in 37fb9b1 (the 2 remaining ZWJs are intentional). I'm now
   checking the live log numbers you quoted in the Vercel runtime logs. · summary
+  ⎿  Error: ## Runtime Logs
 
-  Called Vercel 2 times · 1 failed (ctrl+o to expand)
+     **Project:** prj_OeL60RgTLuAhddkFX5vIBhIfEM9p
+     **Time range:** 2026-12-09T19:00:26.264Z → 2026-12-09T20:00:26.264Z
+
+     The runtime log query failed before returning results — this is an error
+     from the logs API, not an absence of logs. See the details below and retry.
+
+     Notes:
+     - Runtime log query failed at page 0: Vercel API request failed (400:
+     bad_request). The hobby plan does not retain runtime logs for the requested
+     time range.
+     - The window exceeds your plan’s runtime-log retention. Try a recent window
+     such as since: "30m"; Hobby retains 1 hour, Pro 1 day, and Enterprise 3
+     days without Observability Plus.
+     … +29 lines (ctrl+o to expand)
+
+  Called claude_ai_Vercel (ctrl+o to expand)
 
 ● The Frankenstein run took 15.3 s before Google sent its first chunk, so the 25
   s limit is what made it succeed, and the 752 ms run is older than the hour of
   logs I can still see. I'm checking that hour for any failures next. · summary
 
-  Called Vercel (ctrl+o to expand)
+  Called claude_ai_Vercel (ctrl+o to expand)
 
 ● Only those two runs, and no failures in the window. One more check before
   writing: whether CI has run on the Docker commit, and what image size it
   reported:
-
   Ran 2 shell commands (ctrl+o to expand)
 
 ● CI passed on the Docker commit with a 65 MB image, a non-root user, a clean
@@ -5498,6 +5515,7 @@
   · summary
 
   Ran 1 shell command (ctrl+o to expand)
+
 ● The checks job took 32 seconds, and no "Tests ... passed" lines showed up.
   That's suspicious, given the server tests alone take over a minute here.
   Looking at the test step's log:
@@ -5720,7 +5738,6 @@
 
 ● No 25 s or 45 s references remain. The comment in gemini.ts should also call
   these settings precautions, so code and docs say the same thing:
-
   Ran 1 shell command (ctrl+o to expand)
 
 ● Update(server\src\modules\summary\gemini.ts)
@@ -5741,6 +5758,7 @@
           writing, and
       33   *   nothing streams while they do. A summary of the reader's o
           wn notes needs
+
 ● Now rewriting the main example in the AI-mistakes note. Reading its current
   version first:
 
@@ -5794,4 +5812,240 @@
   git add -A
   git commit -m "docs: beyond-the-brief list, what the AI got wrong (measured
   latency), shared demo reader; summary timeouts 35 s / 50 s"
+  git push
+
+> Round 12: one README addition, docs only. No code changes.
+
+  Add a section "Future work" to the README, right after "Known limitations"
+  and before "Credits". Its first entry comes from something I noticed while
+  testing the live site:
+
+  - Observation: an AI summary lives only in the page. A refresh, another tab
+  or another browser loses it, but the summary still counts toward the 10 a
+  day, so getting it back costs another one.
+  - Proposed improvement: save the last summary per book on the server,
+  together with a fingerprint of the notes it was made from (for example a hash
+  of the note ids, texts and pins, or the newest note's updatedAt plus the
+  note count). When the book page opens:
+    - If the notes haven't changed since that summary, show the saved summary
+  straight away (no model call, nothing counted), with a "Regenerate" button
+  for anyone who wants a fresh one.
+    - If the notes have changed, show the old summary marked as out of date
+  ("Your notes changed since this summary") and ask the reader to press
+  Summarise for a new one.
+  - Why it matters: it saves the shared daily allowance, makes the page faster,
+  and keeps the summary consistent with the notes it describes.
+
+  Keep it short and in the same plain style as the rest of the README. If there
+  are one or two other genuine future items already mentioned elsewhere in the
+  README (for example real accounts in place of the shared demo reader), you
+  may list them here too as one line each, pointing to where they're discussed;
+  don't invent new ones. Run the format check, then stop and show me the diff
+  before committing.
+  ⎿  2 skills available
+
+● Several files changed on disk since I last looked, so I'll check the current
+  state before editing:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The working tree is clean and Round 11 is committed, so I'm starting this
+  round fresh. I'll list the two future items from Known limitations as
+  one-liners pointing back there. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've added "Future work" to the README, between "Known limitations" and
+  "Credits". The format check passes, and README.md is the only file changed.
+  Nothing is committed.
+
+  The first entry is your saved-summary idea: the observation, the proposed
+  change for unchanged and changed notes, and why it matters. I added two more
+  items, each one line and pointing back to "Known limitations", where both are
+  already described:
+  - real accounts in place of the shared demo reader
+  - a summary endpoint for the book list, so it doesn't make two requests per
+    book
+
+  Here's the diff:
+
+  @@ -338,6 +338,16 @@ _Kept up to date as trade-offs are made._
+   - **"Visible" is a fixed list of invisible character classes:** …
+
+  +## Future work
+  +
+  +- **Keep the last AI summary per book.** A summary lives only in the page, so
+  a refresh, another tab or another browser loses it. It still counts towards
+  the 10 a day, so getting it back costs another one.
+  +  - **What to save:** the last summary per book on the server, together with
+  a fingerprint of the notes it was made from. That could be a hash of the note
+  ids, texts and pins, or the newest note's `updatedAt` plus the note count.
+  +  - **Notes unchanged:** when the book page opens, show the saved summary
+  straight away, with no model call and nothing counted. A "Regenerate" button
+  is there for anyone who wants a fresh one.
+  +  - **Notes changed:** show the old summary marked "Your notes changed since
+  this summary", and ask the reader to press Summarise for a new one.
+  +  - **Why it matters:** it saves the shared daily allowance, makes the page
+  faster, and keeps the summary consistent with the notes it describes.
+  +- **Real accounts in place of the shared demo reader:** only the reader
+  middleware would change. See "Known limitations".
+  +- **A summary endpoint for the book list:** one request for every book's note
+  count and saved position, instead of two per book. See "Known limitations".
+  +
+   ## Credits
+
+  If you're happy with it:
+  git add README.md
+  git commit -m "docs: future work (keep the last AI summary per book)"
+  git push
+
+> Round 13: one small bug from today's live test. Fix it with a test, nothing
+  else.
+
+  Bug: after a failed save and a page reload, the note box shows "Restored your
+  unsaved text." (NoteForm.tsx). When the note is then saved successfully, the
+  box clears but that line stays until the next reload. Cause: restored in
+  web/src/features/notes/useDraft.ts comes from the initial load only and is
+  never reset, so clear() doesn't hide it.
+
+  Please:
+  1. Make restored real state in useDraft, set to false when clear() runs (that
+  is, once the server has confirmed the save). The same hook is used for
+  editing an existing note, so check the edit path behaves correctly too.
+  2. Add a UI test in the existing notes tests: put a draft in storage, render
+  the book page, see "Restored your unsaved text.", save the note successfully,
+  and assert the line is gone. Then break the fix on purpose to confirm the
+  test fails, and restore it.
+  3. Run typecheck, lint, format check and the web tests, then stop when ready
+  to commit.
+
+  Ran 1 shell command (ctrl+o to expand)
+  ⎿  You've hit your 5-hour limit · resets 3:30pm (Asia/Kolkata)
+
+> continue
+
+● Making restored real state that clear() resets:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Adding two tests. One for the new-note box, as you described. One for the edit
+  path: after saving a restored edit, reopening the editor must not show the
+  line.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both pass. Now breaking the fix on purpose, by removing the reset in clear(),
+  to confirm the new test catches it:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The new-note test fails without the fix and passes with it restored, while the
+  edit-path test passed even with the fix removed, so I'm keeping it only as a
+  behavior check. Running the full checks next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I fixed the "Restored your unsaved text." bug with a test, and it's ready to
+  commit. Typecheck, lint and format check are clean, and all 107 web tests
+  pass.
+
+  Fix: in web/src/features/notes/useDraft.ts, restored is now real state.
+  clear() sets it to false, and clear() only runs once the server has confirmed
+  the save. A failed save doesn't call it, so the line stays until a save
+  succeeds.
+
+  Edit path: after saving an edit the editor closes, and reopening it starts a
+  fresh draft, so the line was never stuck there. It now also turns off when the
+  save is confirmed.
+
+  Tests, in web/src/features/notes/notes.test.tsx:
+  - New note: puts a draft in storage, opens the book, sees "Restored your
+    unsaved text.", saves it, and checks the note appears, the box clears and
+    the line is gone. With the reset removed on purpose, this test failed, so it
+    catches the bug. I then put the fix back.
+  - Edit: puts a restored edit in storage, saves it, then opens Edit again and
+    checks the line doesn't come back. It still passed with the fix removed,
+    because closing the editor already hid the line. It's a regression check for
+    the edit path, not proof of this bug.
+
+  Only those two files changed.
+
+  git add web/src/features/notes/useDraft.ts
+  web/src/features/notes/notes.test.tsx
+  git commit -m "fix(web): hide 'Restored your unsaved text.' once the restored
+  draft is saved"
+  git push
+
+> Round 13b: a second small bug from the live test. Fix it with a test.
+
+  Bug: on a book with no notes, "Summarise my notes" shows "Add a note first,
+  then I can summarise it." (422 NO_NOTES). After the reader adds a note, that
+  message stays in the summary card until they summarise again or reload, so it
+  contradicts the note now on screen.
+
+  Please:
+  1. When the book's notes change after a failed summary, reset the summary
+  card from that failure back to idle, so the stale message disappears. Keep
+  the Summarise button enabled with no notes, so the server's NO_NOTES answer
+  is still shown exactly as now; only the stale message after notes change must
+  go. Don't clear a summary that succeeded or was cut off.
+  2. Add a UI test: book with no notes, press Summarise, see the NO_NOTES
+  message, add a note, assert the message is gone and the button reads
+  "Summarise my notes". Break the fix on purpose to confirm the test fails,
+  then restore it.
+  3. Run typecheck, lint, format check and the web tests, then stop when ready
+  to commit.
+
+● I'll give the summary hook a fingerprint of the book's notes: ids, updatedAt
+  and pins, taken from the notes the page already loads, so there's no extra
+  request. When the fingerprint changes and the card is showing a failure, the
+  card goes back to idle. Successful, cut-off and stopped summaries are left
+  alone.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Typecheck is clean. Adding the UI test you described, plus one that guards the
+  other side: a successful summary must stay when notes change.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both pass. Breaking the fix on purpose, by disabling the reset:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I fixed the stale "Add a note first" message, with a test, and it's ready to
+  commit. Typecheck, lint and format check are clean, and all 109 web tests
+  pass.
+
+  Fix
+  - When it resets: when the book's notes change after a failed summary, the
+    summary card goes back to idle, so the old error disappears and the button
+    reads "Summarise my notes" again.
+  - How it notices: the book page passes the card a fingerprint of the notes it
+    has already loaded, so there's no extra request. Adding, editing, pinning or
+    deleting a note changes it.
+  - What it doesn't touch:
+    - The button stays enabled with no notes, so the server's NO_NOTES answer is
+      still shown exactly as before. Only the stale message after a change
+      goes.
+    - Finished, cut-off and stopped summaries are kept.
+  - Files: useSummary.ts, SummaryCard.tsx and BookPage.tsx.
+
+  Tests (in summary.test.tsx):
+  - Your scenario: a book with no notes, press Summarise, see the NO_NOTES
+    message, add a note, and check the message is gone and the button reads
+    "Summarise my notes". With the reset removed on purpose, this test failed,
+    so it catches the bug. I then put the fix back.
+  - A finished summary stays: after adding a note, the bullets and "Summarise
+    again" are still there.
+
+  Committing: Round 13's draft fix isn't committed yet either, so the working
+  tree has both. Two separate commits keep them apart:
+  git add web/src/features/notes/useDraft.ts
+  web/src/features/notes/notes.test.tsx
+  git commit -m "fix(web): hide 'Restored your unsaved text.' once the restored
+  draft is saved"
+  git add web/src/features/summary web/src/pages/BookPage.tsx
+  git commit -m "fix(web): clear a stale summary error once the book's notes
+  change"
   git push
