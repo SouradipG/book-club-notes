@@ -31,8 +31,14 @@ function announcement(state: SummaryState): string {
   }
 }
 
-export function SummaryCard({ bookId }: { bookId: string }) {
-  const { state, usage, start, stop } = useSummary(bookId);
+interface SummaryCardProps {
+  bookId: string;
+  /** Changes when the book's notes change; null while they load. */
+  notesFingerprint: string | null;
+}
+
+export function SummaryCard({ bookId, notesFingerprint }: SummaryCardProps) {
+  const { state, usage, start, stop } = useSummary(bookId, notesFingerprint);
   const running = state.phase === "running";
   const bullets = "bullets" in state ? state.bullets : [];
   const hasResult = state.phase !== "idle" && state.phase !== "failed";

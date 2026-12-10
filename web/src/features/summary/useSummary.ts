@@ -17,7 +17,14 @@ export type SummaryState =
   | { phase: "cutoff"; bullets: string[]; reason: string }
   | { phase: "failed"; code: ClientErrorCode | null; message: string };
 
-export function useSummary(bookId: string) {
+/**
+ * `notesFingerprint` changes whenever the book's notes change (null while they
+ * load). A failure shown in the card (e.g. NO_NOTES, "Add a note first") is
+ * about the notes as they were, so when they change it goes back to idle
+ * instead of contradicting what's on screen. A summary that succeeded or was
+ * cut off is kept.
+ */
+export function useSummary(bookId: string, notesFingerprint: string | null) {
   const queryClient = useQueryClient();
   const usage = useQuery({
     queryKey: summaryKeys.usage,
@@ -26,6 +33,16 @@ export function useSummary(bookId: string) {
   });
   const [state, setState] = useState<SummaryState>({ phase: "idle" });
   const running = useRef<AbortController | null>(null);
+
+  const lastFingerprint = useRef(notesFingerprint);
+  useEffect(() => {
+    if (notesFingerprint === null) return;
+    const previous = lastFingerprint.current;
+    lastFingerprint.current = notesFingerprint;
+    if (previous !== null && previous !== notesFingerprint) {
+      setState((s) => (s.phase === "failed" ? { phase: "idle" } : s));
+    }
+  }, [notesFingerprint]);
 
   // Leaving the page (or switching book) stops the request, and with it the
   // model call on the server.

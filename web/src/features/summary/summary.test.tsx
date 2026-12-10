@@ -250,6 +250,56 @@ describe("AI summary card", () => {
     expect(fake.current.summaryUsage.used).toBe(0);
   });
 
+  it("clears a stale 'Add a note first' once the reader adds a note", async () => {
+    const { user } = renderApp("/books/frankenstein");
+    const card = await screen.findByRole("region", { name: "AI summary" });
+    await user.click(
+      within(card).getByRole("button", { name: "Summarise my notes" }),
+    );
+    expect(await within(card).findByRole("alert")).toHaveTextContent(
+      "Add a note first, then I can summarise it.",
+    );
+
+    await user.type(
+      screen.getByRole("textbox", { name: "New note" }),
+      "A first note",
+    );
+    await user.click(screen.getByRole("button", { name: "Add note" }));
+    expect(
+      await screen.findByText("A first note", { selector: ".note-text" }),
+    ).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(within(card).queryByRole("alert")).not.toBeInTheDocument(),
+    );
+    expect(
+      within(card).getByRole("button", { name: "Summarise my notes" }),
+    ).toBeEnabled();
+  });
+
+  it("keeps a finished summary when the notes change", async () => {
+    const { user, card } = await openBook();
+    await user.click(
+      within(card).getByRole("button", { name: "Summarise my notes" }),
+    );
+    await waitFor(() =>
+      expect(bulletsIn(card)).toEqual(["First point", "Second point"]),
+    );
+
+    await user.type(
+      screen.getByRole("textbox", { name: "New note" }),
+      "Another thought",
+    );
+    await user.click(screen.getByRole("button", { name: "Add note" }));
+    expect(
+      await screen.findByText("Another thought", { selector: ".note-text" }),
+    ).toBeInTheDocument();
+    expect(bulletsIn(card)).toEqual(["First point", "Second point"]);
+    expect(
+      within(card).getByRole("button", { name: "Summarise again" }),
+    ).toBeInTheDocument();
+  });
+
   it("gives the reset time in the reader's own time when the daily limit is reached", async () => {
     fake.current.summaryUsage = usage({ used: 10, remaining: 0 });
     server.use(

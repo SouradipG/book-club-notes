@@ -1,4 +1,4 @@
-import type { Book } from "@bcn/shared";
+import type { Book, Note } from "@bcn/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router";
 import { bookKeys, fetchBook } from "../api/books";
@@ -98,7 +98,10 @@ function BookDetail({ book }: { book: Book }) {
             <NewNote ctl={notes} />
           </div>
           <div className="book-side">
-            <SummaryCard bookId={book.id} />
+            <SummaryCard
+              bookId={book.id}
+              notesFingerprint={notesFingerprint(notes.notes.data)}
+            />
             <NotesList ctl={notes} />
           </div>
         </div>
@@ -109,6 +112,13 @@ function BookDetail({ book }: { book: Book }) {
       </article>
     </PlayerContext.Provider>
   );
+}
+
+/** Changes whenever a note is added, edited, (un)pinned or deleted. */
+function notesFingerprint(list: readonly Note[] | undefined): string | null {
+  return list
+    ? list.map((n) => `${n.id}:${n.updatedAt}:${n.pinnedAtSec}`).join("|")
+    : null;
 }
 
 function BookSkeleton() {
